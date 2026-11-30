@@ -11939,6 +11939,25 @@
       }
     },
     "schemas": {
+      "HealthLiveResponseDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok"
+            ]
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "status",
+          "timestamp"
+        ]
+      },
       "HealthComponentResponseDto": {
         "type": "object",
         "properties": {

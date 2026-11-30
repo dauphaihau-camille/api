@@ -3,7 +3,6 @@ import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import {
   ClassSerializerInterceptor,
-  RequestMethod,
   ValidationPipe,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
@@ -15,6 +14,10 @@ import { setupApiDocs } from '../../src/platform/docs/setup-api-docs';
 import { setupBullBoard } from '../../src/platform/docs/setup-bull-board';
 import { GlobalExceptionFilter } from '../../src/platform/filters/global-exception.filter';
 import { validationExceptionFactory } from '../../src/platform/http/validation-exception.factory';
+import {
+  API_GLOBAL_PREFIX,
+  API_GLOBAL_PREFIX_OPTIONS,
+} from '../../src/platform/http/api-global-prefix';
 import { RequestLoggingInterceptor } from '../../src/platform/interceptors/request-logging.interceptor';
 import { parseCorsAllowedOrigins } from '../../src/platform/config/cors.config';
 import type { AuthResponse } from '../../src/domains/auth/app/auth.types';
@@ -26,7 +29,6 @@ import { expectMatchesContract } from '../support/openapi-contract';
 
 jest.setTimeout(30_000);
 
-const API_PREFIX = 'v1';
 const requireModule = createRequire(__filename);
 
 type RegisteredUser = {
@@ -113,22 +115,7 @@ describe('Workspace update edge cases (e2e)', () => {
         await app.resolve(PinoLogger),
       ),
     );
-    app.setGlobalPrefix(API_PREFIX, {
-      exclude: [
-        {
-          path: 'health',
-          method: RequestMethod.GET,
-        },
-        {
-          path: 'health/ready',
-          method: RequestMethod.GET,
-        },
-        {
-          path: 'metrics',
-          method: RequestMethod.GET,
-        },
-      ],
-    });
+    app.setGlobalPrefix(API_GLOBAL_PREFIX, API_GLOBAL_PREFIX_OPTIONS);
     setupApiDocs(app);
     setupBullBoard(
       app,
