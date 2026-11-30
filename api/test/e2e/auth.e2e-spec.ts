@@ -3,7 +3,6 @@ import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import {
   ClassSerializerInterceptor,
-  RequestMethod,
   ValidationPipe,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
@@ -17,6 +16,10 @@ import { setupApiDocs } from '../../src/platform/docs/setup-api-docs';
 import { setupBullBoard } from '../../src/platform/docs/setup-bull-board';
 import { GlobalExceptionFilter } from '../../src/platform/filters/global-exception.filter';
 import { validationExceptionFactory } from '../../src/platform/http/validation-exception.factory';
+import {
+  API_GLOBAL_PREFIX,
+  API_GLOBAL_PREFIX_OPTIONS,
+} from '../../src/platform/http/api-global-prefix';
 import { RequestLoggingInterceptor } from '../../src/platform/interceptors/request-logging.interceptor';
 import { parseCorsAllowedOrigins } from '../../src/platform/config/cors.config';
 import { ObservabilityService } from '../../src/platform/observability/observability.service';
@@ -28,7 +31,6 @@ import { expectMatchesContract } from '../support/openapi-contract';
 jest.setTimeout(30_000);
 
 const expectedMemberPermissions: string[] = [];
-const API_PREFIX = 'v1';
 const requireModule = createRequire(__filename);
 
 type AuthHttpResponse = {
@@ -119,22 +121,7 @@ describe('Auth flow (e2e)', () => {
         await app.resolve(PinoLogger),
       ),
     );
-    app.setGlobalPrefix(API_PREFIX, {
-      exclude: [
-        {
-          path: 'health',
-          method: RequestMethod.GET,
-        },
-        {
-          path: 'health/ready',
-          method: RequestMethod.GET,
-        },
-        {
-          path: 'metrics',
-          method: RequestMethod.GET,
-        },
-      ],
-    });
+    app.setGlobalPrefix(API_GLOBAL_PREFIX, API_GLOBAL_PREFIX_OPTIONS);
     setupApiDocs(app);
     setupBullBoard(
       app,
@@ -404,6 +391,18 @@ describe('Auth flow (e2e)', () => {
 
     expect(responseBody.status).toBe('ok');
     expect(responseBody.timestamp).toEqual(expect.any(String));
+    expect(response.headers['cache-control']).toBe('no-store');
+  });
+
+  it('exposes a liveness endpoint without dependency checks or a global API prefix', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/health/live')
+      .expect(200);
+
+    expect(response.body).toEqual({
+      status: 'ok',
+      timestamp: expect.any(String),
+    });
     expect(response.headers['cache-control']).toBe('no-store');
   });
 
