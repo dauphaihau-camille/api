@@ -23,6 +23,18 @@ export class HealthComponentsResponseDto {
   storage!: HealthComponentResponseDto;
 }
 
+export class HealthLiveResponseDto {
+  @ApiProperty({
+    enum: ['ok'],
+  })
+  status!: 'ok';
+
+  @ApiProperty({
+    format: 'date-time',
+  })
+  timestamp!: string;
+}
+
 export class HealthCheckResponseDto {
   @ApiProperty({
     enum: ['ok', 'error'],

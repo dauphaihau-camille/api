@@ -52,6 +52,7 @@ pnpm test:hurl
 - OpenAPI JSON: `/docs/openapi.json`
 - Metrics: `/metrics`
 - Health: `/health`
+- Liveness: `http://localhost:5100/health/live`
 - Readiness: `/health/ready`
 
 ## Main Environment Variables

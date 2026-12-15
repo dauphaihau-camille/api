@@ -4,7 +4,6 @@ import {
 } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { RequestMethod } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { OpenAPIObject } from '@nestjs/swagger';
 import type * as ApiDocsTypes from '~/platform/docs/setup-api-docs';
@@ -198,9 +197,9 @@ async function buildDocument(): Promise<OpenAPIObject> {
   // Dynamic loading keeps AppModule's process.env validation after the
   // placeholders above. The compiled modules are required by absolute path.
   const { AppModule } = requireCompiled<typeof AppModuleTypes>(DIST_APP_MODULE);
-  const { API_GLOBAL_PREFIX } = requireCompiled<typeof ApiGlobalPrefixTypes>(
-    DIST_API_GLOBAL_PREFIX,
-  );
+  const { API_GLOBAL_PREFIX, API_GLOBAL_PREFIX_OPTIONS } = requireCompiled<
+    typeof ApiGlobalPrefixTypes
+  >(DIST_API_GLOBAL_PREFIX);
   const { createApiDocument } = requireCompiled<typeof ApiDocsTypes>(DIST_SETUP_API_DOCS);
 
   // Preview mode builds the module graph without instantiating providers, so
@@ -219,13 +218,7 @@ async function buildDocument(): Promise<OpenAPIObject> {
     // the API prefix, so documenting them here would invent `/v1/health`
     // routes the runtime never exposes. `createApiDocument` then drops every
     // path that is not part of the `/v1` contract.
-    app.setGlobalPrefix(API_GLOBAL_PREFIX, {
-      exclude: [
-        { path: 'health', method: RequestMethod.GET },
-        { path: 'health/ready', method: RequestMethod.GET },
-        { path: 'metrics', method: RequestMethod.GET },
-      ],
-    });
+    app.setGlobalPrefix(API_GLOBAL_PREFIX, API_GLOBAL_PREFIX_OPTIONS);
     const document = createApiDocument(app);
     document.info = { ...document.info, version: await readContractVersion() };
     return document;

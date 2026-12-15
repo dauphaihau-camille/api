@@ -1,6 +1,5 @@
 import {
   ClassSerializerInterceptor,
-  RequestMethod,
   ValidationPipe,
 } from '@nestjs/common';
 import { NestFactory, Reflector } from '@nestjs/core';
@@ -19,7 +18,10 @@ import { AppModule } from './app.module';
 import { ObservabilityService } from '../platform/observability/observability.service';
 import { BULLMQ_QUEUE } from '../integrations/queue/infra/queue.constants';
 import { RequestContextService } from '../platform/request-context/request-context.service';
-import { API_GLOBAL_PREFIX } from '../platform/http/api-global-prefix';
+import {
+  API_GLOBAL_PREFIX,
+  API_GLOBAL_PREFIX_OPTIONS,
+} from '../platform/http/api-global-prefix';
 import { validationExceptionFactory } from '../platform/http/validation-exception.factory';
 
 async function bootstrap() {
@@ -74,22 +76,7 @@ async function bootstrap() {
       requestLogger,
     ),
   );
-  app.setGlobalPrefix(API_GLOBAL_PREFIX, {
-    exclude: [
-      {
-        path: 'health',
-        method: RequestMethod.GET,
-      },
-      {
-        path: 'health/ready',
-        method: RequestMethod.GET,
-      },
-      {
-        path: 'metrics',
-        method: RequestMethod.GET,
-      },
-    ],
-  });
+  app.setGlobalPrefix(API_GLOBAL_PREFIX, API_GLOBAL_PREFIX_OPTIONS);
   setupApiDocs(app);
   setupBullBoard(
     app,
