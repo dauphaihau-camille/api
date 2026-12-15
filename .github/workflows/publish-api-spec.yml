@@ -136,3 +136,18 @@ jobs:
             *) TAG="latest" ;;
           esac
           npm publish --tag "${TAG}"
+      - name: Dispatch web contract update
+        if: github.ref_name == 'production' && inputs.dry_run != true
+        working-directory: packages/api-spec
+        env:
+          GH_TOKEN: ${{ secrets.WEB_CONTRACT_DISPATCH_TOKEN }}
+        run: |
+          set -euo pipefail
+          CONTRACT_VERSION="$(node -p "require('./package.json').version")"
+          if gh api --method POST repos/dauphaihau-camille/web/dispatches \
+               -f event_type=api-spec-published \
+               -f "client_payload[version]=${CONTRACT_VERSION}"; then
+            echo "Dispatched api-spec-published (${CONTRACT_VERSION}) to dauphaihau-camille/web."
+          else
+            echo "::warning::Published ${CONTRACT_VERSION}, but could not dispatch dauphaihau-camille/web. The scheduled poll will pick it up."
+          fi
