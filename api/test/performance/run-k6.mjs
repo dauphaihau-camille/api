@@ -10,7 +10,7 @@ const scriptPath = resolve(k6Dir, scriptName);
 
 if (!existsSync(scriptPath)) {
   console.error(
-    `Unknown K6_SCRIPT "${scriptName}". Expected a file under ${k6Dir}.`,
+    `Unknown K6_SCRIPT "${scriptName}". Expected a file under ${k6Dir}.`
   );
   process.exit(1);
 }
