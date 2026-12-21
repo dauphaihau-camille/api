@@ -40,10 +40,12 @@ same image without migrations, so schema changes still come from the `justfile` 
    `sh -lc '…'` fails with `Exited with status 127`. Set the health check path to `/health`.
 4. **Deploy hook** — service *Settings* → *Deploy Hook* → store the URL as the GitHub repo
    secret `RENDER_DEPLOY_HOOK_URL`.
-5. **Infisical access for CI** — store a machine-identity token as the GitHub repo secret
-   `INFISICAL_TOKEN` and the project id as `INFISICAL_PROJECT_ID` (repository variable or
-   secret — the workflow reads either). The migrate step resolves the database settings from
-   the `prod` environment of that project, so credentials are never duplicated into GitHub.
+5. **Infisical access for CI** — store the Universal Auth machine-identity client
+   credentials as the GitHub repo secrets `INFISICAL_CLIENT_ID` and
+   `INFISICAL_CLIENT_SECRET`, and the project id as `INFISICAL_PROJECT_ID` (repository
+   variable or secret — the workflow reads either). The migrate step resolves the database
+   settings from the `prod` environment of that project, so credentials are never duplicated
+   into GitHub.
 6. **Image URL** — keep the service's default image URL at
    `ghcr.io/dauphaihau-camille/api:latest`. The deploy hook only validates the tag, so every
    component of `imgURL` besides the tag must match this URL.
@@ -105,10 +107,10 @@ echo "$GHCR_TOKEN" | docker login ghcr.io -u <github-user> --password-stdin
 
 ## Diagnostics
 
-- `INFISICAL_TOKEN secret and INFISICAL_PROJECT_ID value are required` → configure them
-  (step 5); nothing was deployed.
-- `infisical run` fails with 401/403 → the machine identity is expired or lacks read access to
-  the `prod` environment.
+- `INFISICAL_CLIENT_ID, INFISICAL_CLIENT_SECRET and INFISICAL_PROJECT_ID are required` →
+  configure them (step 5); nothing was deployed.
+- `infisical login` or `infisical run` fails with 401/403 → the client secret is expired or
+  revoked, or the machine identity lacks read access to the `prod` environment.
 - Migrate step fails → Render is not triggered, the running deploy keeps serving; fix and
   re-run the job. Past this point the database may already be migrated: check
   `mikro_orm_migrations` before re-running.
