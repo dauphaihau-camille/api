@@ -1,4 +1,4 @@
-/* eslint-disable @stylistic/indent */
+/* oxlint-disable @stylistic/indent */
 import {
   Inject,
   Injectable,
