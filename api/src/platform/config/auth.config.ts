@@ -14,6 +14,9 @@ export interface AuthConfig {
   cookieSameSite: 'strict' | 'lax' | 'none';
   cookieSecure: boolean;
   bcryptSaltRounds: number;
+  webauthnRpId: string;
+  webauthnRpName: string;
+  webauthnOrigin: string;
 }
 
 export const AUTH_CONFIG = Symbol('AUTH_CONFIG');
@@ -21,6 +24,13 @@ export const AUTH_CONFIG = Symbol('AUTH_CONFIG');
 export function buildAuthConfig(
   configService: Pick<ConfigService, 'get'>,
 ): AuthConfig {
+  const appBaseUrl = configService
+    .get<string>('APP_BASE_URL', 'http://localhost:5102')
+    .replace(/\/+$/, '');
+  const parsedAppBaseUrl = parseUrl(appBaseUrl);
+  const defaultRpId = parsedAppBaseUrl?.hostname ?? 'localhost';
+  const defaultOrigin = parsedAppBaseUrl?.origin ?? appBaseUrl;
+
   return {
     jwtAccessSecret: configService.get<string>(
       'JWT_ACCESS_SECRET',
@@ -38,9 +48,7 @@ export function buildAuthConfig(
       configService.get<string>('JWT_REFRESH_TTL', '7d'),
       7 * 24 * 60 * 60,
     ),
-    appBaseUrl: configService
-      .get<string>('APP_BASE_URL', 'http://localhost:5102')
-      .replace(/\/+$/, ''),
+    appBaseUrl,
     accessCookieName: configService.get<string>(
       'AUTH_COOKIE_ACCESS_NAME',
       'accessToken',
@@ -61,5 +69,22 @@ export function buildAuthConfig(
     bcryptSaltRounds: Number(
       configService.get<string>('BCRYPT_SALT_ROUNDS', '12'),
     ),
+    webauthnRpId:
+      configService.get<string>('WEBAUTHN_RP_ID')?.trim() || defaultRpId,
+    webauthnRpName:
+      configService.get<string>('WEBAUTHN_RP_NAME')?.trim() || 'Camille',
+    webauthnOrigin:
+      configService.get<string>('WEBAUTHN_ORIGIN')?.trim() || defaultOrigin,
   };
+}
+
+// ---------- Private helpers ----------
+
+function parseUrl(value: string): URL | null {
+  try {
+    return new URL(value);
+  }
+  catch {
+    return null;
+  }
 }

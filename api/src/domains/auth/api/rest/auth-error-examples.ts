@@ -79,3 +79,23 @@ export const githubOAuthProviderDisabledErrorExample: ApiErrorExample = {
   code: 'OAUTH_PROVIDER_DISABLED',
   message: 'GitHub OAuth is not enabled.',
 };
+
+export const invalidWebAuthnChallengeErrorExample: ApiErrorExample = {
+  code: 'INVALID_WEBAUTHN_CHALLENGE',
+  message: 'WebAuthn challenge is invalid or has expired',
+};
+
+export const passkeyVerificationFailedErrorExample: ApiErrorExample = {
+  code: 'PASSKEY_VERIFICATION_FAILED',
+  message: 'Passkey verification failed',
+};
+
+export const passkeyAlreadyRegisteredErrorExample: ApiErrorExample = {
+  code: 'PASSKEY_ALREADY_REGISTERED',
+  message: 'Passkey credential is already registered',
+};
+
+export const passkeyNotFoundErrorExample: ApiErrorExample = {
+  code: 'PASSKEY_NOT_FOUND',
+  message: 'Passkey was not found',
+};
