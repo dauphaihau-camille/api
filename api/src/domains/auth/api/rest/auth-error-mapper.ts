@@ -16,7 +16,11 @@ import {
   InvalidEmailLoginCodeError,
   InvalidPasswordResetTokenError,
   InvalidRefreshTokenError,
+  InvalidWebAuthnChallengeError,
   OAuthEmailNotVerifiedError,
+  PasskeyAlreadyRegisteredError,
+  PasskeyNotFoundError,
+  PasskeyVerificationFailedError,
   PasswordResetTokenExpiredError,
   RefreshSessionInactiveError,
   RefreshSessionNotFoundError,
@@ -45,6 +49,8 @@ export function mapAuthAppErrorToHttpException(
     || error instanceof RefreshSessionNotFoundError
     || error instanceof RefreshSessionInactiveError
     || error instanceof RefreshTokenMismatchError
+    || error instanceof InvalidWebAuthnChallengeError
+    || error instanceof PasskeyVerificationFailedError
   ) {
     return new UnauthorizedException(toHttpErrorPayload(error));
   }
@@ -53,11 +59,17 @@ export function mapAuthAppErrorToHttpException(
     return new ForbiddenException(toHttpErrorPayload(error));
   }
 
-  if (error instanceof EmailAuthAccountNotFoundError) {
+  if (
+    error instanceof EmailAuthAccountNotFoundError
+    || error instanceof PasskeyNotFoundError
+  ) {
     return new NotFoundException(toHttpErrorPayload(error));
   }
 
-  if (error instanceof EmailAlreadyRegisteredError) {
+  if (
+    error instanceof EmailAlreadyRegisteredError
+    || error instanceof PasskeyAlreadyRegisteredError
+  ) {
     return new ConflictException(toHttpErrorPayload(error));
   }
 

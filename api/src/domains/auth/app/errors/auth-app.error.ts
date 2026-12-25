@@ -1,8 +1,8 @@
 import { DomainError } from '~/platform/errors/domain.error';
 
 export abstract class AuthAppError extends DomainError {
-  protected constructor(message: string) {
-    super(message);
+  protected constructor(message: string, code?: string) {
+    super(message, code);
   }
 }
 
@@ -93,5 +93,32 @@ export class InvalidPasswordResetTokenError extends AuthAppError {
 export class PasswordResetTokenExpiredError extends AuthAppError {
   constructor() {
     super('Password reset token has expired');
+  }
+}
+
+export class InvalidWebAuthnChallengeError extends AuthAppError {
+  constructor() {
+    super(
+      'WebAuthn challenge is invalid or has expired',
+      'INVALID_WEBAUTHN_CHALLENGE',
+    );
+  }
+}
+
+export class PasskeyVerificationFailedError extends AuthAppError {
+  constructor() {
+    super('Passkey verification failed');
+  }
+}
+
+export class PasskeyAlreadyRegisteredError extends AuthAppError {
+  constructor() {
+    super('Passkey credential is already registered');
+  }
+}
+
+export class PasskeyNotFoundError extends AuthAppError {
+  constructor() {
+    super('Passkey was not found');
   }
 }

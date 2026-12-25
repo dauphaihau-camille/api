@@ -2702,6 +2702,818 @@
         ]
       }
     },
+    "/v1/auth/passkey/login/options": {
+      "post": {
+        "operationId": "Passkey_beginLogin",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyLoginOptionsResponseDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                },
+                "examples": {
+                  "RATE_LIMIT_EXCEEDED": {
+                    "summary": "RATE_LIMIT_EXCEEDED",
+                    "value": {
+                      "status_code": 429,
+                      "code": "RATE_LIMIT_EXCEEDED",
+                      "message": "Too many requests."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                },
+                "examples": {
+                  "INTERNAL_SERVER_ERROR": {
+                    "summary": "INTERNAL_SERVER_ERROR",
+                    "value": {
+                      "status_code": 500,
+                      "code": "INTERNAL_SERVER_ERROR",
+                      "message": "Internal server error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Begin passkey login",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/v1/auth/passkey/login/verify": {
+      "post": {
+        "operationId": "Passkey_completeLogin",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyLoginVerifyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                },
+                "examples": {
+                  "VALIDATION_FAILED": {
+                    "summary": "VALIDATION_FAILED",
+                    "value": {
+                      "status_code": 400,
+                      "code": "VALIDATION_FAILED",
+                      "message": "Validation failed",
+                      "details": {
+                        "fields": [
+                          {
+                            "field": "email",
+                            "messages": [
+                              "email must be an email"
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "WebAuthn challenge is invalid or has expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                },
+                "examples": {
+                  "INVALID_WEBAUTHN_CHALLENGE": {
+                    "summary": "INVALID_WEBAUTHN_CHALLENGE",
+                    "value": {
+                      "status_code": 401,
+                      "code": "INVALID_WEBAUTHN_CHALLENGE",
+                      "message": "WebAuthn challenge is invalid or has expired"
+                    }
+                  },
+                  "PASSKEY_VERIFICATION_FAILED": {
+                    "summary": "PASSKEY_VERIFICATION_FAILED",
+                    "value": {
+                      "status_code": 401,
+                      "code": "PASSKEY_VERIFICATION_FAILED",
+                      "message": "Passkey verification failed"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "User account is not active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                },
+                "examples": {
+                  "INACTIVE_USER": {
+                    "summary": "INACTIVE_USER",
+                    "value": {
+                      "status_code": 403,
+                      "code": "INACTIVE_USER",
+                      "message": "User account is not active"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                },
+                "examples": {
+                  "RATE_LIMIT_EXCEEDED": {
+                    "summary": "RATE_LIMIT_EXCEEDED",
+                    "value": {
+                      "status_code": 429,
+                      "code": "RATE_LIMIT_EXCEEDED",
+                      "message": "Too many requests."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                },
+                "examples": {
+                  "INTERNAL_SERVER_ERROR": {
+                    "summary": "INTERNAL_SERVER_ERROR",
+                    "value": {
+                      "status_code": 500,
+                      "code": "INTERNAL_SERVER_ERROR",
+                      "message": "Internal server error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Complete passkey login",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/v1/auth/passkeys/register/options": {
+      "post": {
+        "operationId": "Passkey_beginRegistration",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyRegistrationOptionsResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                },
+                "examples": {
+                  "UNAUTHORIZED": {
+                    "summary": "UNAUTHORIZED",
+                    "value": {
+                      "status_code": 401,
+                      "code": "UNAUTHORIZED",
+                      "message": "Unauthorized"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                },
+                "examples": {
+                  "RATE_LIMIT_EXCEEDED": {
+                    "summary": "RATE_LIMIT_EXCEEDED",
+                    "value": {
+                      "status_code": 429,
+                      "code": "RATE_LIMIT_EXCEEDED",
+                      "message": "Too many requests."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                },
+                "examples": {
+                  "INTERNAL_SERVER_ERROR": {
+                    "summary": "INTERNAL_SERVER_ERROR",
+                    "value": {
+                      "status_code": 500,
+                      "code": "INTERNAL_SERVER_ERROR",
+                      "message": "Internal server error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access_token": []
+          }
+        ],
+        "summary": "Begin passkey registration",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/v1/auth/passkeys/register/verify": {
+      "post": {
+        "operationId": "Passkey_completeRegistration",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyRegistrationVerifyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                },
+                "examples": {
+                  "VALIDATION_FAILED": {
+                    "summary": "VALIDATION_FAILED",
+                    "value": {
+                      "status_code": 400,
+                      "code": "VALIDATION_FAILED",
+                      "message": "Validation failed",
+                      "details": {
+                        "fields": [
+                          {
+                            "field": "email",
+                            "messages": [
+                              "email must be an email"
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                },
+                "examples": {
+                  "UNAUTHORIZED": {
+                    "summary": "UNAUTHORIZED",
+                    "value": {
+                      "status_code": 401,
+                      "code": "UNAUTHORIZED",
+                      "message": "Unauthorized"
+                    }
+                  },
+                  "INVALID_WEBAUTHN_CHALLENGE": {
+                    "summary": "INVALID_WEBAUTHN_CHALLENGE",
+                    "value": {
+                      "status_code": 401,
+                      "code": "INVALID_WEBAUTHN_CHALLENGE",
+                      "message": "WebAuthn challenge is invalid or has expired"
+                    }
+                  },
+                  "PASSKEY_VERIFICATION_FAILED": {
+                    "summary": "PASSKEY_VERIFICATION_FAILED",
+                    "value": {
+                      "status_code": 401,
+                      "code": "PASSKEY_VERIFICATION_FAILED",
+                      "message": "Passkey verification failed"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Passkey credential is already registered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                },
+                "examples": {
+                  "PASSKEY_ALREADY_REGISTERED": {
+                    "summary": "PASSKEY_ALREADY_REGISTERED",
+                    "value": {
+                      "status_code": 409,
+                      "code": "PASSKEY_ALREADY_REGISTERED",
+                      "message": "Passkey credential is already registered"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                },
+                "examples": {
+                  "RATE_LIMIT_EXCEEDED": {
+                    "summary": "RATE_LIMIT_EXCEEDED",
+                    "value": {
+                      "status_code": 429,
+                      "code": "RATE_LIMIT_EXCEEDED",
+                      "message": "Too many requests."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                },
+                "examples": {
+                  "INTERNAL_SERVER_ERROR": {
+                    "summary": "INTERNAL_SERVER_ERROR",
+                    "value": {
+                      "status_code": 500,
+                      "code": "INTERNAL_SERVER_ERROR",
+                      "message": "Internal server error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access_token": []
+          }
+        ],
+        "summary": "Complete passkey registration",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/v1/auth/passkeys": {
+      "get": {
+        "operationId": "Passkey_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListPasskeysResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                },
+                "examples": {
+                  "UNAUTHORIZED": {
+                    "summary": "UNAUTHORIZED",
+                    "value": {
+                      "status_code": 401,
+                      "code": "UNAUTHORIZED",
+                      "message": "Unauthorized"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                },
+                "examples": {
+                  "RATE_LIMIT_EXCEEDED": {
+                    "summary": "RATE_LIMIT_EXCEEDED",
+                    "value": {
+                      "status_code": 429,
+                      "code": "RATE_LIMIT_EXCEEDED",
+                      "message": "Too many requests."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                },
+                "examples": {
+                  "INTERNAL_SERVER_ERROR": {
+                    "summary": "INTERNAL_SERVER_ERROR",
+                    "value": {
+                      "status_code": 500,
+                      "code": "INTERNAL_SERVER_ERROR",
+                      "message": "Internal server error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access_token": []
+          }
+        ],
+        "summary": "List passkeys",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/v1/auth/passkeys/{id}": {
+      "patch": {
+        "operationId": "Passkey_rename",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyRenameDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                },
+                "examples": {
+                  "VALIDATION_FAILED": {
+                    "summary": "VALIDATION_FAILED",
+                    "value": {
+                      "status_code": 400,
+                      "code": "VALIDATION_FAILED",
+                      "message": "Validation failed",
+                      "details": {
+                        "fields": [
+                          {
+                            "field": "email",
+                            "messages": [
+                              "email must be an email"
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                },
+                "examples": {
+                  "UNAUTHORIZED": {
+                    "summary": "UNAUTHORIZED",
+                    "value": {
+                      "status_code": 401,
+                      "code": "UNAUTHORIZED",
+                      "message": "Unauthorized"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Passkey was not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                },
+                "examples": {
+                  "PASSKEY_NOT_FOUND": {
+                    "summary": "PASSKEY_NOT_FOUND",
+                    "value": {
+                      "status_code": 404,
+                      "code": "PASSKEY_NOT_FOUND",
+                      "message": "Passkey was not found"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                },
+                "examples": {
+                  "RATE_LIMIT_EXCEEDED": {
+                    "summary": "RATE_LIMIT_EXCEEDED",
+                    "value": {
+                      "status_code": 429,
+                      "code": "RATE_LIMIT_EXCEEDED",
+                      "message": "Too many requests."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                },
+                "examples": {
+                  "INTERNAL_SERVER_ERROR": {
+                    "summary": "INTERNAL_SERVER_ERROR",
+                    "value": {
+                      "status_code": 500,
+                      "code": "INTERNAL_SERVER_ERROR",
+                      "message": "Internal server error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access_token": []
+          }
+        ],
+        "summary": "Rename passkey",
+        "tags": [
+          "Auth"
+        ]
+      },
+      "delete": {
+        "operationId": "Passkey_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Passkey removed."
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                },
+                "examples": {
+                  "UNAUTHORIZED": {
+                    "summary": "UNAUTHORIZED",
+                    "value": {
+                      "status_code": 401,
+                      "code": "UNAUTHORIZED",
+                      "message": "Unauthorized"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Passkey was not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                },
+                "examples": {
+                  "PASSKEY_NOT_FOUND": {
+                    "summary": "PASSKEY_NOT_FOUND",
+                    "value": {
+                      "status_code": 404,
+                      "code": "PASSKEY_NOT_FOUND",
+                      "message": "Passkey was not found"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                },
+                "examples": {
+                  "RATE_LIMIT_EXCEEDED": {
+                    "summary": "RATE_LIMIT_EXCEEDED",
+                    "value": {
+                      "status_code": 429,
+                      "code": "RATE_LIMIT_EXCEEDED",
+                      "message": "Too many requests."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                },
+                "examples": {
+                  "INTERNAL_SERVER_ERROR": {
+                    "summary": "INTERNAL_SERVER_ERROR",
+                    "value": {
+                      "status_code": 500,
+                      "code": "INTERNAL_SERVER_ERROR",
+                      "message": "Internal server error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "access_token": []
+          }
+        ],
+        "summary": "Remove passkey",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
     "/v1/users": {
       "get": {
         "operationId": "User_users",
@@ -11862,7 +12674,7 @@
   "info": {
     "title": "Camille API",
     "description": "REST API reference for the Camille backend.",
-    "version": "5.2.1",
+    "version": "5.3.0",
     "contact": {},
     "license": {
       "name": "UNLICENSED"
@@ -12572,6 +13384,123 @@
         },
         "required": [
           "password"
+        ]
+      },
+      "PasskeyLoginOptionsResponseDto": {
+        "type": "object",
+        "properties": {
+          "challenge_id": {
+            "type": "string"
+          },
+          "options": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "challenge_id",
+          "options"
+        ]
+      },
+      "PasskeyLoginVerifyDto": {
+        "type": "object",
+        "properties": {
+          "challenge_id": {
+            "type": "string"
+          },
+          "credential": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "challenge_id",
+          "credential"
+        ]
+      },
+      "PasskeyRegistrationOptionsResponseDto": {
+        "type": "object",
+        "properties": {
+          "challenge_id": {
+            "type": "string"
+          },
+          "options": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "challenge_id",
+          "options"
+        ]
+      },
+      "PasskeyRegistrationVerifyDto": {
+        "type": "object",
+        "properties": {
+          "challenge_id": {
+            "type": "string"
+          },
+          "credential": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "device_label": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "challenge_id",
+          "credential"
+        ]
+      },
+      "PasskeyDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "device_label": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_used_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "created_at"
+        ]
+      },
+      "ListPasskeysResponseDto": {
+        "type": "object",
+        "properties": {
+          "passkeys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PasskeyDto"
+            }
+          }
+        },
+        "required": [
+          "passkeys"
+        ]
+      },
+      "PasskeyRenameDto": {
+        "type": "object",
+        "properties": {
+          "device_label": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "device_label"
         ]
       },
       "UserSummaryResponseDto": {

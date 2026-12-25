@@ -150,6 +150,19 @@ jobs:
       run:
         working-directory: api
     services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d postgres"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
       redis:
         image: redis:7
         ports:
@@ -200,6 +213,10 @@ jobs:
 
       - name: Run integration tests
         env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_USER: postgres
+          DB_PASSWORD: postgres
           REDIS_URL: redis://127.0.0.1:6379
           REDIS_RATE_LIMIT_INT_TEST_URL: redis://127.0.0.1:6379
           BULLMQ_INT_TEST_REDIS_URL: redis://127.0.0.1:6379

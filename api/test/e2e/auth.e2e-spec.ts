@@ -304,6 +304,172 @@ describe('Auth flow (e2e)', () => {
       .expect(401);
   });
 
+  it('exposes passkey login options and authenticated passkey management', async () => {
+    const optionsResponse = await request(app.getHttpServer())
+      .post('/v1/auth/passkey/login/options')
+      .set('X-Forwarded-For', '203.0.113.20')
+      .send({})
+      .expect(200);
+
+    expect(optionsResponse.headers['cache-control']).toBe('no-store');
+    expect(optionsResponse.body).toMatchObject({
+      challenge_id: expect.any(String),
+      options: {
+        challenge: expect.any(String),
+        rpId: 'localhost',
+        userVerification: 'preferred',
+      },
+    });
+    expectMatchesContract({
+      method: 'post',
+      path: '/v1/auth/passkey/login/options',
+      status: 200,
+      body: optionsResponse.body,
+    });
+
+    await request(app.getHttpServer())
+      .post('/v1/auth/passkeys/register/options')
+      .set('X-Forwarded-For', '203.0.113.20')
+      .send({})
+      .expect(401);
+
+    const email = `passkey-member-${Date.now()}@example.com`;
+    const registerResponse = await request(app.getHttpServer())
+      .post('/v1/auth/register')
+      .set('X-Forwarded-For', '203.0.113.20')
+      .send({
+        email,
+        password: 'password123',
+        display_name: 'Passkey Member',
+      })
+      .expect(201);
+    const accessToken = (registerResponse.body as AuthHttpResponse).access_token;
+
+    const listResponse = await request(app.getHttpServer())
+      .get('/v1/auth/passkeys')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .set('X-Forwarded-For', '203.0.113.20')
+      .expect(200);
+
+    expect(listResponse.body).toEqual({ passkeys: [] });
+    expectMatchesContract({
+      method: 'get',
+      path: '/v1/auth/passkeys',
+      status: 200,
+      body: listResponse.body,
+    });
+
+    const beginRegistrationResponse = await request(app.getHttpServer())
+      .post('/v1/auth/passkeys/register/options')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .set('X-Forwarded-For', '203.0.113.20')
+      .send({})
+      .expect(200);
+
+    expect(beginRegistrationResponse.headers['cache-control']).toBe('no-store');
+    expect(beginRegistrationResponse.body).toMatchObject({
+      challenge_id: expect.any(String),
+      options: {
+        challenge: expect.any(String),
+        rp: {
+          id: 'localhost',
+          name: 'Camille',
+        },
+        user: {
+          name: email,
+        },
+        excludeCredentials: [],
+      },
+    });
+    expectMatchesContract({
+      method: 'post',
+      path: '/v1/auth/passkeys/register/options',
+      status: 200,
+      body: beginRegistrationResponse.body,
+    });
+
+    const missingPasskeyResponse = await request(app.getHttpServer())
+      .delete(`/v1/auth/passkeys/${randomUUID()}`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .set('X-Forwarded-For', '203.0.113.20')
+      .expect(404);
+
+    expect(missingPasskeyResponse.body).toMatchObject({
+      code: 'PASSKEY_NOT_FOUND',
+      message: 'Passkey was not found',
+    });
+    expectMatchesContract({
+      method: 'delete',
+      path: '/v1/auth/passkeys/{id}',
+      status: 404,
+      body: missingPasskeyResponse.body,
+    });
+
+    await request(app.getHttpServer())
+      .patch(`/v1/auth/passkeys/${randomUUID()}`)
+      .set('X-Forwarded-For', '203.0.113.20')
+      .send({ device_label: 'My key' })
+      .expect(401);
+
+    const invalidRenameResponse = await request(app.getHttpServer())
+      .patch(`/v1/auth/passkeys/${randomUUID()}`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .set('X-Forwarded-For', '203.0.113.20')
+      .send({ device_label: '   ' })
+      .expect(400);
+
+    expect(invalidRenameResponse.body).toMatchObject({
+      status_code: 400,
+      code: 'VALIDATION_FAILED',
+      message: 'Validation failed',
+    });
+    expectMatchesContract({
+      method: 'patch',
+      path: '/v1/auth/passkeys/{id}',
+      status: 400,
+      body: invalidRenameResponse.body,
+    });
+
+    const missingRenameResponse = await request(app.getHttpServer())
+      .patch(`/v1/auth/passkeys/${randomUUID()}`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .set('X-Forwarded-For', '203.0.113.20')
+      .send({ device_label: 'My key' })
+      .expect(404);
+
+    expect(missingRenameResponse.headers['cache-control']).toBe('no-store');
+    expect(missingRenameResponse.body).toMatchObject({
+      code: 'PASSKEY_NOT_FOUND',
+      message: 'Passkey was not found',
+    });
+    expectMatchesContract({
+      method: 'patch',
+      path: '/v1/auth/passkeys/{id}',
+      status: 404,
+      body: missingRenameResponse.body,
+    });
+
+    const invalidChallengeResponse = await request(app.getHttpServer())
+      .post('/v1/auth/passkey/login/verify')
+      .set('X-Forwarded-For', '203.0.113.20')
+      .send({
+        challenge_id: randomUUID(),
+        credential: {},
+      })
+      .expect(401);
+
+    expect(invalidChallengeResponse.body).toMatchObject({
+      code: 'INVALID_WEBAUTHN_CHALLENGE',
+      message: 'WebAuthn challenge is invalid or has expired',
+    });
+    expectMatchesContract({
+      method: 'post',
+      path: '/v1/auth/passkey/login/verify',
+      status: 401,
+      body: invalidChallengeResponse.body,
+    });
+  });
+
   it('returns the documented USER_NOT_FOUND code for a missing user', async () => {
     const email = `missing-user-${Date.now()}@example.com`;
 

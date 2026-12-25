@@ -10,7 +10,10 @@ import { AuthTokenService } from './app/ports/auth-token.service';
 import { AuthUserRepository } from './app/ports/auth-user.repository';
 import { EmailLoginChallengeRepository } from './app/ports/email-login-challenge.repository';
 import { OAuthAccountRepository } from './app/ports/oauth-account.repository';
+import { PasskeyRepository } from './app/ports/passkey.repository';
 import { PasswordHasher } from './app/ports/password-hasher';
+import { WebAuthnChallengeRepository } from './app/ports/webauthn-challenge.repository';
+import { WebAuthnService } from './app/ports/webauthn.service';
 import { PasswordResetLinkBuilder } from './app/ports/password-reset-link-builder';
 import { PasswordResetTokenRepository } from './app/ports/password-reset-token.repository';
 import { TokenHasher } from './app/ports/token-hasher';
@@ -23,12 +26,20 @@ import { RefreshSessionUseCase } from './app/use-cases/refresh-session.use-case'
 import { ResetPasswordUseCase } from './app/use-cases/reset-password.use-case';
 import { RegisterUseCase } from './app/use-cases/register.use-case';
 import { AuthenticateOAuthUseCase } from './app/use-cases/authenticate-oauth.use-case';
+import { BeginPasskeyLoginUseCase } from './app/use-cases/begin-passkey-login.use-case';
+import { BeginPasskeyRegistrationUseCase } from './app/use-cases/begin-passkey-registration.use-case';
+import { CompletePasskeyLoginUseCase } from './app/use-cases/complete-passkey-login.use-case';
+import { CompletePasskeyRegistrationUseCase } from './app/use-cases/complete-passkey-registration.use-case';
+import { ListPasskeysUseCase } from './app/use-cases/list-passkeys.use-case';
+import { RemovePasskeyUseCase } from './app/use-cases/remove-passkey.use-case';
+import { RenamePasskeyUseCase } from './app/use-cases/rename-passkey.use-case';
 import { StartEmailAuthUseCase } from './app/use-cases/start-email-auth.use-case';
 import { IssueSessionUseCase } from './app/use-cases/shared/issue-session.use-case';
 import { VerifyEmailAuthUseCase } from './app/use-cases/verify-email-auth.use-case';
 import { VerifyResetPasswordTokenUseCase } from './app/use-cases/verify-reset-password-token.use-case';
 import { AuthCookieService } from './api/rest/auth-cookie.utils';
 import { AuthController } from './api/rest/auth.controller';
+import { PasskeyController } from './api/rest/passkey.controller';
 import { GithubOAuthGuard } from './api/guard/github-oauth.guard';
 import { GoogleOAuthGuard } from './api/guard/google-oauth.guard';
 import { JwtAuthGuard } from './api/guard/jwt-auth.guard';
@@ -45,7 +56,10 @@ import { MikroOrmAuthSessionRepository } from './infra/persistence/mikro-orm-aut
 import { MikroOrmAuthUserRepository } from './infra/persistence/mikro-orm-auth-user.repository';
 import { MikroOrmEmailLoginChallengeRepository } from './infra/persistence/mikro-orm-email-login-challenge.repository';
 import { MikroOrmOAuthAccountRepository } from './infra/persistence/mikro-orm-oauth-account.repository';
+import { MikroOrmPasskeyRepository } from './infra/persistence/mikro-orm-passkey.repository';
 import { MikroOrmPasswordResetTokenRepository } from './infra/persistence/mikro-orm-password-reset-token.repository';
+import { MikroOrmWebAuthnChallengeRepository } from './infra/persistence/mikro-orm-webauthn-challenge.repository';
+import { SimpleWebAuthnService } from './infra/webauthn/simple-webauthn.service';
 import { OAuthAccountEntity } from './infra/persistence/entities/oauth-account.entity';
 import { PermissionEntity } from './infra/persistence/entities/permission.entity';
 import { PasswordResetTokenEntity } from './infra/persistence/entities/password-reset-token.entity';
@@ -55,7 +69,9 @@ import { BcryptPasswordHasher } from './infra/security/bcrypt-password-hasher';
 import { JwtAuthTokenService } from './infra/security/jwt-auth-token.service';
 import { Sha256TokenHasher } from './infra/security/sha256-token-hasher';
 import { UserSessionEntity } from './infra/persistence/entities/user-session.entity';
+import { UserPasskeyEntity } from './infra/persistence/entities/user-passkey.entity';
 import { UserRoleEntity } from './infra/persistence/entities/user-role.entity';
+import { WebAuthnChallengeEntity } from './infra/persistence/entities/webauthn-challenge.entity';
 import { IdempotencyModule } from '../../platform/idempotency/idempotency.module';
 import { NotificationModule } from '../../integrations/notification/notification.module';
 import { StorageModule } from '../../integrations/storage/storage.module';
@@ -72,6 +88,8 @@ const authEntities = [
   EmailLoginChallengeEntity,
   EmailVerificationTokenEntity,
   OAuthAccountEntity,
+  UserPasskeyEntity,
+  WebAuthnChallengeEntity,
   RoleEntity,
   PermissionEntity,
   UserRoleEntity,
@@ -101,7 +119,7 @@ const authEntities = [
     }),
     MikroOrmModule.forFeature(authEntities),
   ],
-  controllers: [AuthController],
+  controllers: [AuthController, PasskeyController],
   providers: [
     {
       provide: AUTH_CONFIG,
@@ -130,6 +148,18 @@ const authEntities = [
     {
       provide: OAuthAccountRepository,
       useClass: MikroOrmOAuthAccountRepository,
+    },
+    {
+      provide: PasskeyRepository,
+      useClass: MikroOrmPasskeyRepository,
+    },
+    {
+      provide: WebAuthnChallengeRepository,
+      useClass: MikroOrmWebAuthnChallengeRepository,
+    },
+    {
+      provide: WebAuthnService,
+      useClass: SimpleWebAuthnService,
     },
     {
       provide: PasswordHasher,
@@ -164,6 +194,13 @@ const authEntities = [
     GetCurrentUserUseCase,
     LoadAuthenticatedUserUseCase,
     IssueSessionUseCase,
+    BeginPasskeyLoginUseCase,
+    CompletePasskeyLoginUseCase,
+    BeginPasskeyRegistrationUseCase,
+    CompletePasskeyRegistrationUseCase,
+    ListPasskeysUseCase,
+    RemovePasskeyUseCase,
+    RenamePasskeyUseCase,
     AuthCookieService,
     AuthHttpExceptionFilter,
     {

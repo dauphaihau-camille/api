@@ -85,7 +85,7 @@ import {
 } from '~/platform/http/api-error-examples';
 import { ApiErrorResponses } from '~/platform/http/api-error-responses.decorator';
 
-const authRouteRateLimits = {
+export const authRouteRateLimits = {
   register: {
     limit: 3,
     ttl: parseDurationToMilliseconds('10m', 600_000),
@@ -100,6 +100,16 @@ const authRouteRateLimits = {
     limit: 5,
     ttl: parseDurationToMilliseconds('5m', 300_000),
     blockDuration: parseDurationToMilliseconds('10m', 600_000),
+  },
+  passkeyLoginOptions: {
+    limit: 10,
+    ttl: parseDurationToMilliseconds('1m', 60_000),
+    blockDuration: parseDurationToMilliseconds('1m', 60_000),
+  },
+  passkeyRegistrationOptions: {
+    limit: 20,
+    ttl: parseDurationToMilliseconds('1m', 60_000),
+    blockDuration: parseDurationToMilliseconds('1m', 60_000),
   },
   emailVerify: {
     limit: 10,
