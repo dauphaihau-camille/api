@@ -2,11 +2,11 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   IsInt,
-  IsOptional,
   IsString,
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 
 export class UpdateWorkspaceDto {
@@ -24,7 +24,7 @@ export class UpdateWorkspaceDto {
     minLength: 2,
     maxLength: 80,
   })
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
   @IsString()
   @MinLength(2)
@@ -37,7 +37,7 @@ export class UpdateWorkspaceDto {
     maxLength: 32,
     description: 'Custom workspace slug used in workspace URLs.',
   })
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsString()
   @MinLength(3)
   @MaxLength(32)
@@ -47,7 +47,7 @@ export class UpdateWorkspaceDto {
     example: 'Shared docs and planning for the product team.',
     maxLength: 280,
   })
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsString()
   @MaxLength(280)
   description?: string;
