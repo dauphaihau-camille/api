@@ -1,6 +1,11 @@
 import { OptionalProps, PrimaryKey, Property } from '@mikro-orm/core';
 import { randomUUID } from 'node:crypto';
 
+export interface AuthUserReference {
+  id: string;
+  email: string;
+}
+
 export abstract class AbstractAuthEntity {
   [OptionalProps]?: 'createdAt' | 'updatedAt' | 'version';
 

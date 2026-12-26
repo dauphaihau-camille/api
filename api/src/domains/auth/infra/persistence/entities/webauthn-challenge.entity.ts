@@ -5,8 +5,7 @@ import {
   ManyToOne,
   Property,
 } from '@mikro-orm/core';
-import { AbstractAuthEntity } from './abstract-auth.entity';
-import { UserEntity } from '../../../../user/infra/persistence/entities/user.entity';
+import { AbstractAuthEntity, type AuthUserReference } from './abstract-auth.entity';
 
 @Entity({ tableName: 'webauthn_challenges' })
 export class WebAuthnChallengeEntity extends AbstractAuthEntity {
@@ -19,13 +18,13 @@ export class WebAuthnChallengeEntity extends AbstractAuthEntity {
   })
   type!: 'registration' | 'authentication';
 
-  @ManyToOne(() => UserEntity, {
+  @ManyToOne('UserEntity', {
     fieldName: 'user_id',
     nullable: true,
     deleteRule: 'cascade',
   })
   @Index()
-  user?: UserEntity;
+  user?: AuthUserReference;
 
   @Property({ fieldName: 'expires_at' })
   @Index()

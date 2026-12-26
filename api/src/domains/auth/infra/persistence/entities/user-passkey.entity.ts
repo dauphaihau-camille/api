@@ -5,17 +5,16 @@ import {
   Property,
   Unique,
 } from '@mikro-orm/core';
-import { AbstractAuthEntity } from './abstract-auth.entity';
-import { UserEntity } from '../../../../user/infra/persistence/entities/user.entity';
+import { AbstractAuthEntity, type AuthUserReference } from './abstract-auth.entity';
 
 @Entity({ tableName: 'user_passkeys' })
 export class UserPasskeyEntity extends AbstractAuthEntity {
-  @ManyToOne(() => UserEntity, {
+  @ManyToOne('UserEntity', {
     fieldName: 'user_id',
     deleteRule: 'cascade',
   })
   @Index()
-  user!: UserEntity;
+  user!: AuthUserReference;
 
   @Property({ fieldName: 'credential_id', type: 'text' })
   @Unique()

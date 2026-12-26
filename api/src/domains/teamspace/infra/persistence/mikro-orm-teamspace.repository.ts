@@ -37,6 +37,44 @@ export class MikroOrmTeamspaceRepository implements TeamspaceRepository {
     return teamspace ? toSummary(teamspace) : null;
   }
 
+  async findByIds(teamspaceIds: string[]): Promise<TeamspaceSummary[]> {
+    if (teamspaceIds.length === 0) {
+      return [];
+    }
+
+    const teamspaces = await this.entityManager.fork().find(
+      TeamspaceEntity,
+      { id: { $in: teamspaceIds } },
+      {
+        orderBy: { name: 'asc' },
+      },
+    );
+
+    return teamspaces.map(toSummary);
+  }
+
+  async findMemberRolesForUser(input: {
+    teamspaceIds: string[];
+    userId: string;
+  }): Promise<Map<string, TeamspaceMemberRole>> {
+    if (input.teamspaceIds.length === 0) {
+      return new Map();
+    }
+
+    const memberships = await this.entityManager.fork().find(
+      TeamspaceMemberEntity,
+      {
+        teamspace: { $in: input.teamspaceIds },
+        user: input.userId,
+      },
+    );
+
+    return new Map(memberships.map((membership): [string, TeamspaceMemberRole] => [
+      membership.teamspace.id,
+      membership.role,
+    ]));
+  }
+
   async findMemberRole(
     teamspaceId: string,
     userId: string,

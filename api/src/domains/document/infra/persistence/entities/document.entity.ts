@@ -6,22 +6,20 @@ import {
   Unique,
 } from '@mikro-orm/core';
 import { randomBytes } from 'node:crypto';
-import { UserEntity } from '../../../../user/infra/persistence/entities/user.entity';
-import { TeamspaceEntity } from '~/domains/teamspace/infra/persistence/entities/teamspace.entity';
-import { WorkspaceEntity } from '~/domains/workspace/infra/persistence/entities/workspace.entity';
-import { AbstractWorkspaceEntity } from '~/domains/workspace/infra/persistence/entities/abstract-workspace.entity';
+import { AbstractEntity } from '~/platform/persistence/abstract-entity';
+import type { TeamspaceReference, UserReference, WorkspaceReference } from './document-entity-references';
 
 @Entity({ tableName: 'documents' })
 @Unique({ properties: ['publicId'] })
-export class DocumentEntity extends AbstractWorkspaceEntity {
+export class DocumentEntity extends AbstractEntity {
   @Property({ fieldName: 'version', version: true })
   version = 1;
 
-  @ManyToOne(() => WorkspaceEntity, { fieldName: 'workspace_id' })
-  workspace!: WorkspaceEntity;
+  @ManyToOne('WorkspaceEntity', { fieldName: 'workspace_id' })
+  workspace!: WorkspaceReference;
 
-  @ManyToOne(() => TeamspaceEntity, { fieldName: 'teamspace_id', nullable: true })
-  teamspace?: TeamspaceEntity;
+  @ManyToOne('TeamspaceEntity', { fieldName: 'teamspace_id', nullable: true })
+  teamspace?: TeamspaceReference;
 
   @ManyToOne(() => DocumentEntity, { fieldName: 'parent_document_id', nullable: true })
   parentDocument?: DocumentEntity;
@@ -50,12 +48,12 @@ export class DocumentEntity extends AbstractWorkspaceEntity {
   @Property({ fieldName: 'public_access_override', nullable: true })
   publicAccessOverride?: 'unpublished';
 
-  @ManyToOne(() => UserEntity, { fieldName: 'created_by' })
-  createdBy!: UserEntity;
+  @ManyToOne('UserEntity', { fieldName: 'created_by' })
+  createdBy!: UserReference;
 
-  @ManyToOne(() => UserEntity, { fieldName: 'owner_user_id' })
-  ownerUser!: UserEntity;
+  @ManyToOne('UserEntity', { fieldName: 'owner_user_id' })
+  ownerUser!: UserReference;
 
-  @ManyToOne(() => UserEntity, { fieldName: 'updated_by' })
-  updatedBy!: UserEntity;
+  @ManyToOne('UserEntity', { fieldName: 'updated_by' })
+  updatedBy!: UserReference;
 }

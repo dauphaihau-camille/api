@@ -33,6 +33,7 @@ export interface LoginUserAccount {
   passwordHash?: PasswordHash;
 }
 
+
 export class UserAccountVersionConflictError extends Error {
   constructor() {
     super('User version does not match the latest persisted state');

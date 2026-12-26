@@ -1,11 +1,14 @@
 import { EntityManager } from '@mikro-orm/postgresql';
 import { Injectable } from '@nestjs/common';
 import { isUniqueConstraintError } from '~/platform/database/is-unique-constraint-error';
-import { UserEntity } from '../../user/infra/persistence/entities/user.entity';
-import { WorkspaceEntity } from '../../workspace/infra/persistence/entities/workspace.entity';
+import { getEntityReference } from '~/platform/persistence/entity-reference';
 import { WorkspacePreferenceRepository } from '../app/ports/workspace-preference.repository';
 import type { ExpandedDocumentIdsByScope } from '../app/workspace-preference.types';
-import { WorkspacePreferenceEntity } from './persistence/entities/workspace-preference.entity';
+import {
+  WorkspacePreferenceEntity,
+  type WorkspacePreferenceUserReference,
+  type WorkspacePreferenceWorkspaceReference,
+} from './persistence/entities/workspace-preference.entity';
 
 @Injectable()
 export class MikroOrmWorkspacePreferenceRepository implements WorkspacePreferenceRepository {
@@ -45,8 +48,16 @@ export class MikroOrmWorkspacePreferenceRepository implements WorkspacePreferenc
     const entityManager = this.entityManager.fork();
 
     const preference = entityManager.create(WorkspacePreferenceEntity, {
-      user: entityManager.getReference(UserEntity, input.userId),
-      workspace: entityManager.getReference(WorkspaceEntity, input.workspaceId),
+      user: getEntityReference<WorkspacePreferenceUserReference>(
+        entityManager,
+        'UserEntity',
+        input.userId,
+      ),
+      workspace: getEntityReference<WorkspacePreferenceWorkspaceReference>(
+        entityManager,
+        'WorkspaceEntity',
+        input.workspaceId,
+      ),
       expandedDocumentIdsByScope: input.expandedDocumentIdsByScope,
     });
 
@@ -81,8 +92,16 @@ export class MikroOrmWorkspacePreferenceRepository implements WorkspacePreferenc
     const lastActiveAt = new Date();
 
     const preference = entityManager.create(WorkspacePreferenceEntity, {
-      user: entityManager.getReference(UserEntity, input.userId),
-      workspace: entityManager.getReference(WorkspaceEntity, input.workspaceId),
+      user: getEntityReference<WorkspacePreferenceUserReference>(
+        entityManager,
+        'UserEntity',
+        input.userId,
+      ),
+      workspace: getEntityReference<WorkspacePreferenceWorkspaceReference>(
+        entityManager,
+        'WorkspaceEntity',
+        input.workspaceId,
+      ),
       expandedDocumentIdsByScope: {},
       lastActiveAt,
     });

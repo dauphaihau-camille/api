@@ -4,7 +4,7 @@ import {
   ManyToOne,
   Property,
 } from '@mikro-orm/core';
-import { AbstractWorkspaceEntity } from '~/domains/workspace/infra/persistence/entities/abstract-workspace.entity';
+import { AbstractEntity } from '~/platform/persistence/abstract-entity';
 import { AiConversationSessionEntity } from './ai-conversation-session.entity';
 import type {
   AiChatTurnStatus,
@@ -12,7 +12,7 @@ import type {
 } from '../../../app/contracts/ai-assistance.contract';
 
 @Entity({ tableName: 'ai_chat_turns' })
-export class AiChatTurnEntity extends AbstractWorkspaceEntity {
+export class AiChatTurnEntity extends AbstractEntity {
   @Property({ fieldName: 'version', version: true })
   version = 1;
 

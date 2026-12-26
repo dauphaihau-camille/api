@@ -5,11 +5,11 @@ import {
   Property,
   Unique,
 } from '@mikro-orm/core';
-import { AbstractWorkspaceEntity } from './abstract-workspace.entity';
+import { AbstractEntity } from '~/platform/persistence/abstract-entity';
 import { WorkspaceMemberEntity } from './workspace-member.entity';
 
 @Entity({ tableName: 'workspaces' })
-export class WorkspaceEntity extends AbstractWorkspaceEntity {
+export class WorkspaceEntity extends AbstractEntity {
   @Property({ fieldName: 'version', version: true })
   version = 1;
 

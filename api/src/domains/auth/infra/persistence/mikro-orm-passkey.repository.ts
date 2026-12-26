@@ -5,8 +5,9 @@ import {
   CreatePasskeyInput,
   PasskeyRepository,
 } from '../../app/ports/passkey.repository';
+import { getEntityReference } from '~/platform/persistence/entity-reference';
 import type { Passkey } from '../../domain/models/passkey';
-import { UserEntity } from '../../../user/infra/persistence/entities/user.entity';
+import type { AuthUserReference } from './entities/abstract-auth.entity';
 import { UserPasskeyEntity } from './entities/user-passkey.entity';
 
 const UUID_PATTERN =
@@ -48,7 +49,11 @@ export class MikroOrmPasskeyRepository implements PasskeyRepository {
   async create(input: CreatePasskeyInput): Promise<Passkey | null> {
     const entityManager = this.entityManager.fork();
     const repository = entityManager.getRepository(UserPasskeyEntity);
-    const user = entityManager.getReference(UserEntity, input.userId);
+    const user = getEntityReference<AuthUserReference>(
+      entityManager,
+      'UserEntity',
+      input.userId,
+    );
     const passkey = repository.create({
       user,
       credentialId: input.credentialId,

@@ -27,5 +27,6 @@ import { TeamspaceEntity } from './infra/persistence/entities/teamspace.entity';
     CreateTeamspaceUseCase,
     UpdateTeamspaceUseCase,
   ],
+  exports: [TeamspaceRepository],
 })
 export class TeamspaceModule {}

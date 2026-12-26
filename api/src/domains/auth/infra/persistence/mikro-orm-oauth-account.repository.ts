@@ -1,17 +1,23 @@
+import { NotFoundError } from '@mikro-orm/core';
 import { EntityManager } from '@mikro-orm/postgresql';
 import { Injectable } from '@nestjs/common';
+import { getEntityReference } from '~/platform/persistence/entity-reference';
+import { UserAccountStore } from '~/domains/user/app/ports/user-account.repository';
 import type { OAuthAccount } from '../../domain/models/oauth-account';
 import {
   CreateOAuthAccountInput,
   OAuthAccountRepository,
 } from '../../app/ports/oauth-account.repository';
 import type { OAuthProvider } from '../../app/auth.types';
-import { UserEntity } from '../../../user/infra/persistence/entities/user.entity';
+import type { AuthUserReference } from './entities/abstract-auth.entity';
 import { OAuthAccountEntity } from './entities/oauth-account.entity';
 
 @Injectable()
 export class MikroOrmOAuthAccountRepository implements OAuthAccountRepository {
-  constructor(private readonly entityManager: EntityManager) {}
+  constructor(
+    private readonly entityManager: EntityManager,
+    private readonly userAccountStore: UserAccountStore,
+  ) {}
 
   async findByProviderAccount(
     provider: OAuthProvider,
@@ -32,12 +38,20 @@ export class MikroOrmOAuthAccountRepository implements OAuthAccountRepository {
   }
 
   async create(input: CreateOAuthAccountInput): Promise<OAuthAccount> {
+    const user = await this.userAccountStore.findById(input.userId);
+
+    if (!user) {
+      throw NotFoundError.findOneFailed('UserEntity', { id: input.userId });
+    }
+
     const entityManager = this.entityManager.fork();
-    const userRepository = entityManager.getRepository(UserEntity);
     const oauthAccountRepository = entityManager.getRepository(OAuthAccountEntity);
-    const user = await userRepository.findOneOrFail({ id: input.userId });
     const oauthAccount = oauthAccountRepository.create({
-      user,
+      user: getEntityReference<AuthUserReference>(
+        entityManager,
+        'UserEntity',
+        user.id,
+      ),
       provider: input.provider,
       providerUserId: input.providerUserId,
       email: input.email,

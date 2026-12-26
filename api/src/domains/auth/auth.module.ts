@@ -1,5 +1,5 @@
 import { MikroOrmModule } from '@mikro-orm/nestjs';
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
@@ -75,6 +75,7 @@ import { WebAuthnChallengeEntity } from './infra/persistence/entities/webauthn-c
 import { IdempotencyModule } from '../../platform/idempotency/idempotency.module';
 import { NotificationModule } from '../../integrations/notification/notification.module';
 import { StorageModule } from '../../integrations/storage/storage.module';
+import { UserModule } from '../user/user.module';
 import {
   buildOAuthProviderConfigs,
   OAUTH_PROVIDER_CONFIGS,
@@ -103,6 +104,7 @@ const authEntities = [
     IdempotencyModule,
     NotificationModule,
     StorageModule,
+    forwardRef(() => UserModule),
     PassportModule.register({ defaultStrategy: 'jwt' }),
     JwtModule.registerAsync({
       inject: [ConfigService],
@@ -228,8 +230,10 @@ const authEntities = [
   exports: [
     AUTH_CONFIG,
     AuthTokenService,
+    AuthUserRepository,
     JwtAuthGuard,
     LoadAuthenticatedUserUseCase,
+    PasswordHasher,
     PermissionsGuard,
   ],
 })

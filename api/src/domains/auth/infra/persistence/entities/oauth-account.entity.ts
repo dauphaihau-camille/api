@@ -6,17 +6,16 @@ import {
   Unique,
 } from '@mikro-orm/core';
 import type { OAuthProvider } from '../../../app/auth.types';
-import { AbstractAuthEntity } from './abstract-auth.entity';
-import { UserEntity } from '../../../../user/infra/persistence/entities/user.entity';
+import { AbstractAuthEntity, type AuthUserReference } from './abstract-auth.entity';
 
 @Entity({ tableName: 'user_oauth_accounts' })
 @Unique({ properties: ['provider', 'providerUserId'] })
 export class OAuthAccountEntity extends AbstractAuthEntity {
-  @ManyToOne(() => UserEntity, {
+  @ManyToOne('UserEntity', {
     fieldName: 'user_id',
     deleteRule: 'cascade',
   })
-  user!: UserEntity;
+  user!: AuthUserReference;
 
   @Enum({
     items: ['google', 'github'],

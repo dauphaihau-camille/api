@@ -1,10 +1,10 @@
 import type { EntityManager } from '@mikro-orm/postgresql';
 import type { AuthenticatedUser } from '~/domains/auth/app/auth.types';
 import { UserStatus } from '~/domains/auth/domain/enums/user-status.enum';
-import { DocumentFavoriteEntity } from '~/domains/favorite/infra/persistence/entities/document-favorite.entity';
-import { PublishedDocumentEntity } from '~/domains/publish/infra/persistence/entities/published-document.entity';
+import type { FavoriteRepository } from '~/domains/favorite/app/ports/favorite.repository';
+import type { PublishRepository } from '~/domains/publish/app/ports/publish.repository';
 import { WorkspaceRole } from '~/domains/workspace/domain/enums/workspace-role.enum';
-import { WorkspaceMemberEntity } from '~/domains/workspace/infra/persistence/entities/workspace-member.entity';
+import type { WorkspaceRepository } from '~/domains/workspace/app/ports/workspace.repository';
 import { DocumentAccessResolver } from '../app/policies/document-access.resolver';
 import { DocumentAccessGrantPermission } from '../domain/enums/document-access-grant-permission.enum';
 import { MikroOrmDocumentDetailQueryRepository } from './mikro-orm-document-detail-query.repository';
@@ -16,6 +16,19 @@ type MockScopedEntityManager = {
   find: jest.Mock;
   findOne: jest.Mock;
   getConnection: jest.Mock;
+};
+
+type RepositoryMocks = {
+  repository: MikroOrmDocumentDetailQueryRepository;
+  workspaceRepository: {
+    findWorkspaceAccess: jest.Mock;
+  };
+  favoriteRepository: {
+    findFavorite: jest.Mock;
+  };
+  publishRepository: {
+    findPublishedDocumentByDocumentId: jest.Mock;
+  };
 };
 
 describe('MikroOrmDocumentDetailQueryRepository', () => {
@@ -30,10 +43,10 @@ describe('MikroOrmDocumentDetailQueryRepository', () => {
 
   it('returns document detail through an inherited parent grant using one fork', async () => {
     const { entityManager, scopedEntityManager } = createEntityManager();
-    const repository = new MikroOrmDocumentDetailQueryRepository(
-      entityManager,
-      new DocumentAccessResolver(),
-    );
+    const { repository, workspaceRepository } = createRepository(entityManager);
+    workspaceRepository.findWorkspaceAccess.mockResolvedValue({
+      membership: { role: WorkspaceRole.MEMBER },
+    });
     const document = createDocument({
       id: 'child-document',
       ownerUser: { id: 'another-user' } as DocumentEntity['ownerUser'],
@@ -49,23 +62,7 @@ describe('MikroOrmDocumentDetailQueryRepository', () => {
         return Promise.resolve(document);
       }
 
-      if (entity === WorkspaceMemberEntity) {
-        return Promise.resolve({
-          role: WorkspaceRole.MEMBER,
-          workspace: document.workspace,
-          user: { id: currentUser.userId },
-        });
-      }
-
       if (entity === DocumentAccessSettingEntity) {
-        return Promise.resolve(null);
-      }
-
-      if (entity === DocumentFavoriteEntity) {
-        return Promise.resolve(null);
-      }
-
-      if (entity === PublishedDocumentEntity) {
         return Promise.resolve(null);
       }
 
@@ -117,10 +114,7 @@ describe('MikroOrmDocumentDetailQueryRepository', () => {
 
   it('returns null for a private document owned by another user', async () => {
     const { entityManager, scopedEntityManager } = createEntityManager();
-    const repository = new MikroOrmDocumentDetailQueryRepository(
-      entityManager,
-      new DocumentAccessResolver(),
-    );
+    const { repository } = createRepository(entityManager);
     const document = createDocument({
       id: 'private-document',
       ownerUser: { id: 'another-user' } as DocumentEntity['ownerUser'],
@@ -147,10 +141,7 @@ describe('MikroOrmDocumentDetailQueryRepository', () => {
 
   it('returns AI source documents in request order from one batched document lookup', async () => {
     const { entityManager, scopedEntityManager } = createEntityManager();
-    const repository = new MikroOrmDocumentDetailQueryRepository(
-      entityManager,
-      new DocumentAccessResolver(),
-    );
+    const { repository } = createRepository(entityManager);
     const firstDocument = createDocument({
       id: 'document-1',
       publicId: 'public-document-1',
@@ -218,6 +209,31 @@ describe('MikroOrmDocumentDetailQueryRepository', () => {
     ]);
   });
 });
+
+function createRepository(entityManager: EntityManager): RepositoryMocks {
+  const workspaceRepository = {
+    findWorkspaceAccess: jest.fn().mockResolvedValue(null),
+  };
+  const favoriteRepository = {
+    findFavorite: jest.fn().mockResolvedValue(null),
+  };
+  const publishRepository = {
+    findPublishedDocumentByDocumentId: jest.fn().mockResolvedValue(null),
+  };
+
+  return {
+    repository: new MikroOrmDocumentDetailQueryRepository(
+      entityManager,
+      new DocumentAccessResolver(),
+      workspaceRepository as unknown as WorkspaceRepository,
+      favoriteRepository as unknown as FavoriteRepository,
+      publishRepository as unknown as PublishRepository,
+    ),
+    workspaceRepository,
+    favoriteRepository,
+    publishRepository,
+  };
+}
 
 function createEntityManager(): {
   entityManager: EntityManager;

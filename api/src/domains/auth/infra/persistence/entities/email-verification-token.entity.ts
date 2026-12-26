@@ -1,17 +1,16 @@
 import {
   Entity, Index, ManyToOne, Property, 
 } from '@mikro-orm/core';
-import { AbstractAuthEntity } from './abstract-auth.entity';
-import { UserEntity } from '../../../../user/infra/persistence/entities/user.entity';
+import { AbstractAuthEntity, type AuthUserReference } from './abstract-auth.entity';
 
 @Entity({ tableName: 'email_verification_tokens' })
 export class EmailVerificationTokenEntity extends AbstractAuthEntity {
-  @ManyToOne(() => UserEntity, {
+  @ManyToOne('UserEntity', {
     fieldName: 'user_id',
     deleteRule: 'cascade',
   })
   @Index()
-  user!: UserEntity;
+  user!: AuthUserReference;
 
   @Property({ fieldName: 'token_hash' })
   tokenHash!: string;

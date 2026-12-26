@@ -13,6 +13,13 @@ export abstract class TeamspaceRepository {
 
   abstract findById(teamspaceId: string): Promise<TeamspaceSummary | null>;
 
+  abstract findByIds(teamspaceIds: string[]): Promise<TeamspaceSummary[]>;
+
+  abstract findMemberRolesForUser(input: {
+    teamspaceIds: string[];
+    userId: string;
+  }): Promise<Map<string, TeamspaceMemberRole>>;
+
   abstract findMemberRole(
     teamspaceId: string,
     userId: string,

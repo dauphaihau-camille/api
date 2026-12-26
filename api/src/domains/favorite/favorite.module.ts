@@ -1,7 +1,9 @@
 import { MikroOrmModule } from '@mikro-orm/nestjs';
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { DocumentModule } from '../document/document.module';
 import { AuditModule } from '../../integrations/audit/audit.module';
+import { TeamspaceModule } from '../teamspace/teamspace.module';
+import { UserModule } from '../user/user.module';
 import { WorkspaceModule } from '../workspace/workspace.module';
 import { FavoriteController } from './api/rest/favorite.controller';
 import { AddDocumentFavoriteUseCase } from './app/use-cases/add-document-favorite.use-case';
@@ -15,7 +17,9 @@ import { DocumentFavoriteEntity } from './infra/persistence/entities/document-fa
 @Module({
   imports: [
     AuditModule,
-    DocumentModule,
+    forwardRef(() => DocumentModule),
+    TeamspaceModule,
+    UserModule,
     WorkspaceModule,
     MikroOrmModule.forFeature([DocumentFavoriteEntity]),
   ],

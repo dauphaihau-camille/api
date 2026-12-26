@@ -1,9 +1,7 @@
 import { EntityManager } from '@mikro-orm/postgresql';
 import { Injectable } from '@nestjs/common';
-import { UserEntity } from '../../user/infra/persistence/entities/user.entity';
-import { DocumentEntity } from '~/domains/document/infra/persistence/entities/document.entity';
 import { buildCursorPaginationMeta } from '~/platform/application/cursor-pagination';
-import { WorkspaceEntity } from '~/domains/workspace/infra/persistence/entities/workspace.entity';
+import { getEntityReference } from '~/platform/persistence/entity-reference';
 import type {
   AiChatTurnListRepositoryResult,
   AiChatTurnSummary,
@@ -18,9 +16,19 @@ import type {
 } from '../app/contracts/ai-assistance.contract';
 import { AiConversationRepository } from '../app/ports/ai-conversation.repository';
 import { AiChatTurnEntity } from './persistence/entities/ai-chat-turn.entity';
-import { AiConversationSessionEntity } from './persistence/entities/ai-conversation-session.entity';
-import { AiDocumentAttachmentEntity } from './persistence/entities/ai-document-attachment.entity';
-import { AiResponseReservationEntity } from './persistence/entities/ai-response-reservation.entity';
+import {
+  AiConversationSessionEntity,
+  type AiConversationSessionUserReference,
+  type AiConversationSessionWorkspaceReference,
+} from './persistence/entities/ai-conversation-session.entity';
+import {
+  AiDocumentAttachmentEntity,
+  type AiDocumentAttachmentDocumentReference,
+} from './persistence/entities/ai-document-attachment.entity';
+import {
+  AiResponseReservationEntity,
+  type AiResponseReservationWorkspaceReference,
+} from './persistence/entities/ai-response-reservation.entity';
 
 @Injectable()
 export class MikroOrmAiConversationRepository extends AiConversationRepository {
@@ -161,8 +169,16 @@ export class MikroOrmAiConversationRepository extends AiConversationRepository {
     const entityManager = this.entityManager.fork();
 
     const session = entityManager.create(AiConversationSessionEntity, {
-      workspace: entityManager.getReference(WorkspaceEntity, input.workspaceId),
-      user: entityManager.getReference(UserEntity, input.userId),
+      workspace: getEntityReference<AiConversationSessionWorkspaceReference>(
+        entityManager,
+        'WorkspaceEntity',
+        input.workspaceId,
+      ),
+      user: getEntityReference<AiConversationSessionUserReference>(
+        entityManager,
+        'UserEntity',
+        input.userId,
+      ),
       lastActivityAt: new Date(),
     });
 
@@ -210,7 +226,11 @@ export class MikroOrmAiConversationRepository extends AiConversationRepository {
       AiDocumentAttachmentEntity,
       {
         turn,
-        document: entityManager.getReference(DocumentEntity, attachment.documentId),
+        document: getEntityReference<AiDocumentAttachmentDocumentReference>(
+          entityManager,
+          'DocumentEntity',
+          attachment.documentId,
+        ),
         title: attachment.title,
       },
     ));
@@ -248,7 +268,11 @@ export class MikroOrmAiConversationRepository extends AiConversationRepository {
       }
 
       const reservation = entityManager.create(AiResponseReservationEntity, {
-        workspace: entityManager.getReference(WorkspaceEntity, input.workspaceId),
+        workspace: getEntityReference<AiResponseReservationWorkspaceReference>(
+          entityManager,
+          'WorkspaceEntity',
+          input.workspaceId,
+        ),
         expiresAt: input.expiresAt,
         status: 'reserved',
       });

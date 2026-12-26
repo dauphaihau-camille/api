@@ -1,9 +1,12 @@
-import { EntityManager } from '@mikro-orm/postgresql';
 import { Injectable } from '@nestjs/common';
-import { DocumentEntity } from '../../document/infra/persistence/entities/document.entity';
-import { DocumentVisitEntity } from '../../document/infra/persistence/entities/document-visit.entity';
-import { TeamspaceMemberEntity } from '../../teamspace/infra/persistence/entities/teamspace-member.entity';
+import {
+  DocumentSearchQueryRepository,
+  type DocumentSearchSource,
+} from '../../document/app/ports/document-search-query.repository';
+import { TeamspaceRepository } from '../../teamspace/app/ports/teamspace.repository';
 import type { TeamspaceMemberRole } from '../../teamspace/domain/enums/teamspace-member-role.enum';
+import { UserRepository } from '../../user/app/ports/user.repository';
+import type { UserSummary } from '../../user/app/user.types';
 import {
   SearchRepository,
   type SearchDocumentRecord,
@@ -13,40 +16,36 @@ import {
 
 @Injectable()
 export class MikroOrmSearchRepository implements SearchRepository {
-  constructor(private readonly entityManager: EntityManager) {}
+  constructor(
+    private readonly documentSearchQueryRepository: DocumentSearchQueryRepository,
+    private readonly teamspaceRepository: TeamspaceRepository,
+    private readonly userRepository: UserRepository,
+  ) {}
 
   async findRecentVisitedDocuments(input: {
     workspaceId: string;
     userId: string;
     limit: number;
   }): Promise<SearchVisitedDocumentRecord[]> {
-    const entityManager = this.entityManager.fork();
-    const visits = await entityManager.find(DocumentVisitEntity, {
-      workspace: input.workspaceId,
-      user: input.userId,
-      document: {
-        archivedAt: null,
-      },
-    }, {
-      populate: ['document', 'document.workspace', 'document.teamspace', 'document.parentDocument', 'document.ownerUser', 'document.updatedBy'],
-      orderBy: {
-        lastVisitedAt: 'desc',
-      },
-      limit: input.limit,
-    });
+    const visits = await this.documentSearchQueryRepository.findRecentVisitedDocuments(input);
 
+    if (visits.length === 0) {
+      return [];
+    }
+
+    const documents = visits.map((visit) => visit.document);
     const teamspaceMemberRolesByTeamspaceId = await this.findTeamspaceMemberRolesByTeamspaceId(
       input.userId,
-      visits.map((visit) => visit.document),
-      entityManager,
+      documents,
     );
+    const usersById = await this.findUsersById(documents);
 
     return visits.map((visit) => ({
-      document: this.toSearchDocumentRecord(visit.document),
+      document: this.toSearchDocumentRecord(visit.document, usersById),
       teamspaceMemberRole: visit.document.teamspace?.id
         ? teamspaceMemberRolesByTeamspaceId.get(visit.document.teamspace.id)
         : undefined,
-      visitedAt: visit.lastVisitedAt,
+      visitedAt: visit.visitedAt,
     }));
   }
 
@@ -56,72 +55,26 @@ export class MikroOrmSearchRepository implements SearchRepository {
     query: string;
     limit: number;
   }): Promise<SearchMatchedDocumentRecord[]> {
-    const tsQuery = this.buildPrefixTsQuery(input.query);
-
-    if (!tsQuery) {
-      return [];
-    }
-
-    const entityManager = this.entityManager.fork();
-    const matches = await entityManager.getConnection().execute<Array<{
-      id: string;
-      title_match: boolean;
-    }>>(
-      `
-        select
-          d.id,
-          (
-            setweight(to_tsvector('simple', coalesce(d.title, '')), 'A')
-            @@ to_tsquery('simple', ?)
-          ) as title_match
-        from documents d
-        where
-          d.workspace_id = ?
-          and d.archived_at is null
-          and d.search_vector @@ to_tsquery('simple', ?)
-        order by
-          title_match desc,
-          ts_rank_cd(d.search_vector, to_tsquery('simple', ?)) desc,
-          d.updated_at desc
-        limit ?
-      `,
-      [tsQuery, input.workspaceId, tsQuery, tsQuery, input.limit],
-    );
+    const matches = await this.documentSearchQueryRepository.findMatchedDocuments(input);
 
     if (matches.length === 0) {
       return [];
     }
 
-    const documents = await entityManager.find(DocumentEntity, {
-      id: {
-        $in: matches.map((match) => match.id),
-      },
-    }, {
-      populate: ['workspace', 'teamspace', 'parentDocument', 'ownerUser', 'updatedBy'],
-    });
-
-    const documentsById = new Map(documents.map((document) => [document.id, document]));
+    const documents = matches.map((match) => match.document);
     const teamspaceMemberRolesByTeamspaceId = await this.findTeamspaceMemberRolesByTeamspaceId(
       input.userId,
       documents,
-      entityManager,
     );
+    const usersById = await this.findUsersById(documents);
 
-    return matches.flatMap((match) => {
-      const document = documentsById.get(match.id);
-
-      if (!document) {
-        return [];
-      }
-
-      return [{
-        document: this.toSearchDocumentRecord(document),
-        matchedText: this.buildMatchedTextSnippet(document.searchText, input.query),
-        teamspaceMemberRole: document.teamspace?.id
-          ? teamspaceMemberRolesByTeamspaceId.get(document.teamspace.id)
-          : undefined,
-      }];
-    });
+    return matches.map((match) => ({
+      document: this.toSearchDocumentRecord(match.document, usersById),
+      matchedText: match.matchedText,
+      teamspaceMemberRole: match.document.teamspace?.id
+        ? teamspaceMemberRolesByTeamspaceId.get(match.document.teamspace.id)
+        : undefined,
+    }));
   }
 
   async findAncestorTitles(parentDocumentId?: string): Promise<string[]> {
@@ -129,30 +82,19 @@ export class MikroOrmSearchRepository implements SearchRepository {
       return [];
     }
 
-    const entityManager = this.entityManager.fork();
-    const cache = new Map<string, DocumentEntity | null>();
-    const ancestorTitles: string[] = [];
-    let currentParentDocumentId: string | undefined = parentDocumentId;
-
-    while (currentParentDocumentId) {
-      const ancestor = await this.findDocumentById(currentParentDocumentId, entityManager, cache);
-
-      if (!ancestor) {
-        break;
-      }
-
-      ancestorTitles.push(ancestor.title);
-      currentParentDocumentId = ancestor.parentDocument?.id;
-    }
-
-    return ancestorTitles.reverse();
+    return this.documentSearchQueryRepository.findAncestorTitles(parentDocumentId);
   }
 
-  private toSearchDocumentRecord(document: DocumentEntity): SearchDocumentRecord {
+  private toSearchDocumentRecord(
+    document: DocumentSearchSource,
+    usersById: Map<string, UserSummary>,
+  ): SearchDocumentRecord {
+    const updatedBy = usersById.get(document.updatedByUserId);
+
     return {
       id: document.id,
       publicId: document.publicId,
-      workspaceId: document.workspace.id,
+      workspaceId: document.workspaceId,
       teamspace: document.teamspace
         ? {
           id: document.teamspace.id,
@@ -160,43 +102,39 @@ export class MikroOrmSearchRepository implements SearchRepository {
           accessMode: document.teamspace.accessMode,
         }
         : undefined,
-      parentDocumentId: document.parentDocument?.id,
-      ownerUserId: document.ownerUser.id,
+      parentDocumentId: document.parentDocumentId,
+      ownerUserId: document.ownerUserId,
       title: document.title,
       contentJson: document.contentJson,
       updatedBy: {
-        displayName: document.updatedBy.displayName,
-        email: document.updatedBy.email,
+        displayName: updatedBy?.displayName,
+        email: updatedBy?.email ?? '',
       },
       updatedAt: document.updatedAt,
     };
   }
 
-  private async findDocumentById(
-    documentId: string,
-    entityManager: EntityManager,
-    cache: Map<string, DocumentEntity | null>,
-  ): Promise<DocumentEntity | null> {
-    if (cache.has(documentId)) {
-      return cache.get(documentId) ?? null;
+  private async findUsersById(
+    documents: DocumentSearchSource[],
+  ): Promise<Map<string, UserSummary>> {
+    const userIds = Array.from(new Set(
+      documents
+        .map((document) => document.updatedByUserId)
+        .filter((userId): userId is string => Boolean(userId)),
+    ));
+
+    if (userIds.length === 0) {
+      return new Map();
     }
 
-    const document = await entityManager.findOne(DocumentEntity, {
-      id: documentId,
-      archivedAt: null,
-    }, {
-      populate: ['parentDocument'],
-    });
+    const users = await this.userRepository.findSummariesByIds(userIds);
 
-    cache.set(documentId, document ?? null);
-
-    return document;
+    return new Map(users.map((user) => [user.id, user]));
   }
 
   private async findTeamspaceMemberRolesByTeamspaceId(
     userId: string,
-    documents: DocumentEntity[],
-    entityManager: EntityManager,
+    documents: DocumentSearchSource[],
   ): Promise<Map<string, TeamspaceMemberRole>> {
     const teamspaceIds = Array.from(new Set(
       documents
@@ -208,62 +146,9 @@ export class MikroOrmSearchRepository implements SearchRepository {
       return new Map();
     }
 
-    const teamspaceMembers = await entityManager.find(TeamspaceMemberEntity, {
-      teamspace: { $in: teamspaceIds },
-      user: userId,
+    return this.teamspaceRepository.findMemberRolesForUser({
+      teamspaceIds,
+      userId,
     });
-
-    return new Map(
-      teamspaceMembers.map((teamspaceMember) => [
-        teamspaceMember.teamspace.id,
-        teamspaceMember.role,
-      ]),
-    );
-  }
-
-  private buildMatchedTextSnippet(searchText: string, query: string): string | undefined {
-    const normalizedQuery = query.trim().toLowerCase();
-
-    if (!normalizedQuery || !searchText) {
-      return undefined;
-    }
-
-    const normalizedSearchText = searchText.toLowerCase();
-    const matchIndex = normalizedSearchText.indexOf(normalizedQuery);
-
-    if (matchIndex === -1) {
-      return undefined;
-    }
-
-    return this.clipSnippet(searchText, matchIndex, normalizedQuery.length);
-  }
-
-  private clipSnippet(value: string, matchIndex: number, matchLength: number): string {
-    const maxLength = 160;
-    const preferredPrefix = 48;
-    const preferredSuffix = maxLength - preferredPrefix - matchLength;
-    const start = Math.max(0, matchIndex - preferredPrefix);
-    const end = Math.min(value.length, matchIndex + matchLength + preferredSuffix);
-    const prefix = start > 0 ? '...' : '';
-    const suffix = end < value.length ? '...' : '';
-
-    return `${prefix}${value.slice(start, end).trim()}${suffix}`;
-  }
-
-  private buildPrefixTsQuery(query: string): string | undefined {
-    const tokens = query
-      .trim()
-      .toLowerCase()
-      .split(/\s+/)
-      .map((token) => token.replace(/[':]/g, ' '))
-      .flatMap((token) => token.split(/\s+/))
-      .map((token) => token.replace(/[^a-z0-9_-]/g, ''))
-      .filter(Boolean);
-
-    if (tokens.length === 0) {
-      return undefined;
-    }
-
-    return tokens.map((token) => `${token}:*`).join(' & ');
   }
 }

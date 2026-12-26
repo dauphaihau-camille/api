@@ -1,21 +1,33 @@
 import { Injectable } from '@nestjs/common';
+import { NotFoundError } from '@mikro-orm/core';
 import { EntityManager } from '@mikro-orm/postgresql';
-import { UserEntity } from '../../user/infra/persistence/entities/user.entity';
-import { DocumentEntity } from '~/domains/document/infra/persistence/entities/document.entity';
-import { hasMeaningfulContent } from '~/domains/document/app/utils/document-content.util';
+import { getEntityReference } from '~/platform/persistence/entity-reference';
+import { DocumentFavoriteQueryRepository } from '~/domains/document/app/ports/document-favorite-query.repository';
+import type { DocumentFavoriteSource } from '~/domains/document/app/ports/document-favorite-query.repository';
 import type { TeamspaceMemberRole } from '~/domains/teamspace/domain/enums/teamspace-member-role.enum';
-import { TeamspaceMemberEntity } from '~/domains/teamspace/infra/persistence/entities/teamspace-member.entity';
+import { TeamspaceRepository } from '~/domains/teamspace/app/ports/teamspace.repository';
+import { UserRepository } from '~/domains/user/app/ports/user.repository';
 import type {
   FavoriteDocumentRecord,
   FavoriteRecord,
   FavoriteReference,
 } from '../app/ports/favorite.repository';
 import { FavoriteRepository } from '../app/ports/favorite.repository';
-import { DocumentFavoriteEntity } from './persistence/entities/document-favorite.entity';
+import {
+  DocumentFavoriteEntity,
+  type DocumentReference,
+  type UserReference,
+  type WorkspaceReference,
+} from './persistence/entities/document-favorite.entity';
 
 @Injectable()
 export class MikroOrmFavoriteRepository implements FavoriteRepository {
-  constructor(private readonly entityManager: EntityManager) {}
+  constructor(
+    private readonly entityManager: EntityManager,
+    private readonly documentFavoriteQueryRepository: DocumentFavoriteQueryRepository,
+    private readonly teamspaceRepository: TeamspaceRepository,
+    private readonly userRepository: UserRepository,
+  ) {}
 
   async findFavoritesForWorkspace(input: {
     workspaceId: string;
@@ -24,22 +36,30 @@ export class MikroOrmFavoriteRepository implements FavoriteRepository {
     const favorites = await this.entityManager.fork().find(DocumentFavoriteEntity, {
       workspace: input.workspaceId,
       user: input.userId,
-      document: {
-        archivedAt: null,
-      },
     }, {
-      populate: ['document', 'document.teamspace', 'document.parentDocument', 'document.ownerUser'],
       orderBy: {
         createdAt: 'desc',
       },
     });
 
-    return favorites.map((favorite) => ({
-      id: favorite.id,
-      workspaceId: favorite.workspace.id,
-      createdAt: favorite.createdAt,
-      document: toFavoriteDocumentRecord(favorite.document),
-    }));
+    const documentIds = favorites.map((favorite) => favorite.document.id);
+    const documents = await this.documentFavoriteQueryRepository.findActiveFavoriteDocuments(
+      documentIds,
+    );
+    const documentsById = new Map(documents.map((document) => [document.id, document]));
+
+    return favorites.flatMap((favorite) => {
+      const document = documentsById.get(favorite.document.id);
+
+      return document
+        ? [{
+          id: favorite.id,
+          workspaceId: favorite.workspace.id,
+          createdAt: favorite.createdAt,
+          document: toFavoriteDocumentRecord(document),
+        }]
+        : [];
+    });
   }
 
   async findTeamspaceMemberRolesForUser(input: {
@@ -50,32 +70,13 @@ export class MikroOrmFavoriteRepository implements FavoriteRepository {
       return new Map();
     }
 
-    const teamspaceMembers = await this.entityManager.fork().find(
-      TeamspaceMemberEntity,
-      {
-        teamspace: { $in: input.teamspaceIds },
-        user: input.userId,
-      },
-      {
-        populate: ['teamspace'],
-      },
-    );
-
-    return new Map(
-      teamspaceMembers.map((teamspaceMember) => [
-        teamspaceMember.teamspace.id,
-        teamspaceMember.role,
-      ]),
-    );
+    return this.teamspaceRepository.findMemberRolesForUser(input);
   }
 
   async findActiveDocumentById(documentId: string): Promise<FavoriteDocumentRecord | null> {
-    const document = await this.entityManager.fork().findOne(DocumentEntity, {
-      id: documentId,
-      archivedAt: null,
-    }, {
-      populate: ['workspace', 'teamspace', 'parentDocument', 'ownerUser'],
-    });
+    const [document] = await this.documentFavoriteQueryRepository.findActiveFavoriteDocuments([
+      documentId,
+    ]);
 
     return document ? toFavoriteDocumentRecord(document) : null;
   }
@@ -92,18 +93,48 @@ export class MikroOrmFavoriteRepository implements FavoriteRepository {
     return favorite ? { id: favorite.id } : null;
   }
 
+  async findFavoriteDocumentIds(input: {
+    workspaceId: string;
+    userId: string;
+    documentIds: string[];
+  }): Promise<string[]> {
+    if (input.documentIds.length === 0) {
+      return [];
+    }
+
+    const favorites = await this.entityManager.fork().find(DocumentFavoriteEntity, {
+      workspace: input.workspaceId,
+      user: input.userId,
+      document: { $in: input.documentIds },
+    });
+
+    return favorites.map((favorite) => favorite.document.id);
+  }
+
   async createFavorite(input: {
     workspaceId: string;
     documentId: string;
     userId: string;
   }): Promise<FavoriteReference> {
+    const users = await this.userRepository.findSummariesByIds([input.userId]);
+
+    if (users.length === 0) {
+      throw NotFoundError.findOneFailed('UserEntity', { id: input.userId });
+    }
+
     const entityManager = this.entityManager.fork();
-    const user = await entityManager.findOneOrFail(UserEntity, { id: input.userId });
-    const document = await entityManager.getReference(DocumentEntity, input.documentId);
     const favorite = entityManager.create(DocumentFavoriteEntity, {
-      workspace: input.workspaceId,
-      document,
-      user,
+      workspace: getEntityReference<WorkspaceReference>(
+        entityManager,
+        'WorkspaceEntity',
+        input.workspaceId,
+      ),
+      document: getEntityReference<DocumentReference>(
+        entityManager,
+        'DocumentEntity',
+        input.documentId,
+      ),
+      user: getEntityReference<UserReference>(entityManager, 'UserEntity', input.userId),
     });
 
     await entityManager.persist(favorite).flush();
@@ -121,17 +152,17 @@ export class MikroOrmFavoriteRepository implements FavoriteRepository {
   }
 }
 
-function toFavoriteDocumentRecord(document: DocumentEntity): FavoriteDocumentRecord {
+function toFavoriteDocumentRecord(document: DocumentFavoriteSource): FavoriteDocumentRecord {
   return {
     id: document.id,
     publicId: document.publicId,
-    workspaceId: document.workspace.id,
-    teamspaceId: document.teamspace?.id,
-    teamspaceAccessMode: document.teamspace?.accessMode,
-    parentDocumentId: document.parentDocument?.id,
+    workspaceId: document.workspaceId,
+    teamspaceId: document.teamspaceId,
+    teamspaceAccessMode: document.teamspaceAccessMode,
+    parentDocumentId: document.parentDocumentId,
     title: document.title,
     sortKey: document.sortKey,
-    ownerUserId: document.ownerUser.id,
-    hasContent: hasMeaningfulContent(document.contentJson),
+    ownerUserId: document.ownerUserId,
+    hasContent: document.hasContent,
   };
 }

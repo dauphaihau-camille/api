@@ -1,9 +1,10 @@
 import { EntityManager } from '@mikro-orm/postgresql';
 import { Injectable } from '@nestjs/common';
 import type { AuthenticatedUser } from '~/domains/auth/app/auth.types';
-import { DocumentFavoriteEntity } from '~/domains/favorite/infra/persistence/entities/document-favorite.entity';
-import { PublishedDocumentEntity } from '~/domains/publish/infra/persistence/entities/published-document.entity';
-import { WorkspaceMemberEntity } from '~/domains/workspace/infra/persistence/entities/workspace-member.entity';
+import { FavoriteRepository } from '~/domains/favorite/app/ports/favorite.repository';
+import { PublishRepository } from '~/domains/publish/app/ports/publish.repository';
+import type { WorkspaceAccess } from '~/domains/workspace/app/contracts/workspace.contract';
+import { WorkspaceRepository } from '~/domains/workspace/app/ports/workspace.repository';
 import type {
   DocumentBreadcrumbItem,
   DocumentSummary,
@@ -49,6 +50,9 @@ export class MikroOrmDocumentDetailQueryRepository extends DocumentDetailQueryRe
   constructor(
     private readonly entityManager: EntityManager,
     private readonly documentAccessResolver: DocumentAccessResolver,
+    private readonly workspaceRepository: WorkspaceRepository,
+    private readonly favoriteRepository: FavoriteRepository,
+    private readonly publishRepository: PublishRepository,
   ) {
     super();
   }
@@ -75,15 +79,9 @@ export class MikroOrmDocumentDetailQueryRepository extends DocumentDetailQueryRe
     const ancestors = await this.findAncestorDocuments(document.id, entityManager);
     const documentAndAncestorIds = [document.id, ...ancestors.map((ancestor) => ancestor.id)];
 
-    const workspaceMembership = await entityManager.findOne(
-      WorkspaceMemberEntity,
-      {
-        workspace: document.workspace.id,
-        user: input.currentUser.userId,
-      },
-      {
-        populate: ['workspace', 'user'],
-      },
+    const workspaceAccess = await this.workspaceRepository.findWorkspaceAccess(
+      document.workspace.id,
+      input.currentUser.userId,
     );
 
     const grants = await entityManager.find(
@@ -107,15 +105,14 @@ export class MikroOrmDocumentDetailQueryRepository extends DocumentDetailQueryRe
       document: document.id,
     });
 
-    const favorite = await entityManager.findOne(DocumentFavoriteEntity, {
-      workspace: document.workspace.id,
-      user: input.currentUser.userId,
-      document: document.id,
+    const favorite = await this.favoriteRepository.findFavorite({
+      documentId: document.id,
+      userId: input.currentUser.userId,
     });
 
-    const publishedDocument = await entityManager.findOne(PublishedDocumentEntity, {
-      document: document.id,
-    });
+    const publishedDocument = await this.publishRepository.findPublishedDocumentByDocumentId(
+      document.id,
+    );
 
     const directGrant = grants.find((grant) => grant.document.id === document.id);
 
@@ -130,9 +127,9 @@ export class MikroOrmDocumentDetailQueryRepository extends DocumentDetailQueryRe
       documentHasActiveGrants: activeGrantCount > 0,
       directGrantPermission: directGrant?.permission,
       ancestorGrantPermission: strongestAncestorGrant?.permission,
-      isWorkspaceMember: Boolean(workspaceMembership),
+      isWorkspaceMember: Boolean(workspaceAccess),
       workspaceMemberPermission: accessSetting?.workspaceMemberPermission,
-      workspaceRole: workspaceMembership?.role,
+      workspaceRole: workspaceAccess?.membership.role,
     });
 
     if (!capabilities.canView) {
@@ -216,15 +213,15 @@ export class MikroOrmDocumentDetailQueryRepository extends DocumentDetailQueryRe
       uniqueDocuments.map((document) => document.workspace.id),
     )];
 
-    const workspaceMemberships = await entityManager.find(
-      WorkspaceMemberEntity,
-      {
-        workspace: { $in: workspaceIds },
-        user: input.currentUser.userId,
-      },
-      {
-        populate: ['workspace', 'user'],
-      },
+    const workspaceAccessEntries = await Promise.all(
+      workspaceIds.map(async (workspaceId) => {
+        const access = await this.workspaceRepository.findWorkspaceAccess(
+          workspaceId,
+          input.currentUser.userId,
+        );
+
+        return access ? [workspaceId, access] as const : undefined;
+      }),
     );
     const grants = await entityManager.find(
       DocumentAccessGrantEntity,
@@ -251,8 +248,9 @@ export class MikroOrmDocumentDetailQueryRepository extends DocumentDetailQueryRe
       },
     );
 
-    const membershipByWorkspaceId = new Map(
-      workspaceMemberships.map((membership) => [membership.workspace.id, membership]),
+    const workspaceAccessByWorkspaceId = new Map<string, WorkspaceAccess>(
+      workspaceAccessEntries.filter((entry): entry is [string, WorkspaceAccess] =>
+        Boolean(entry)),
     );
     const accessSettingByDocumentId = new Map(
       accessSettings.map((setting) => [setting.document.id, setting]),
@@ -274,7 +272,7 @@ export class MikroOrmDocumentDetailQueryRepository extends DocumentDetailQueryRe
       const hasActiveGrants = [...accessDocumentIds].some((documentId) =>
         (activeGrantCounts.get(documentId) ?? 0) > 0,
       );
-      const workspaceMembership = membershipByWorkspaceId.get(document.workspace.id);
+      const workspaceAccess = workspaceAccessByWorkspaceId.get(document.workspace.id);
       const accessSetting = accessSettingByDocumentId.get(document.id);
       const capabilities = this.documentAccessResolver.resolve({
         actorUserId: input.currentUser.userId,
@@ -283,9 +281,9 @@ export class MikroOrmDocumentDetailQueryRepository extends DocumentDetailQueryRe
         documentHasActiveGrants: hasActiveGrants,
         directGrantPermission: directGrant?.permission,
         ancestorGrantPermission: strongestAncestorGrant?.permission,
-        isWorkspaceMember: Boolean(workspaceMembership),
+        isWorkspaceMember: Boolean(workspaceAccess),
         workspaceMemberPermission: accessSetting?.workspaceMemberPermission,
-        workspaceRole: workspaceMembership?.role,
+        workspaceRole: workspaceAccess?.membership.role,
       });
 
       if (capabilities.canView) {

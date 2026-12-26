@@ -5,14 +5,14 @@ import {
   Property,
   Unique,
 } from '@mikro-orm/core';
-import { AbstractWorkspaceEntity } from '~/domains/workspace/infra/persistence/entities/abstract-workspace.entity';
+import { AbstractEntity } from '~/platform/persistence/abstract-entity';
 import { DocumentEntity } from './document.entity';
 
 @Entity({ tableName: 'document_collaboration_updates' })
 @Unique({ properties: ['document', 'sequence'] })
 @Unique({ properties: ['document', 'updateHash'] })
 @Index({ properties: ['document', 'sequence'] })
-export class DocumentCollaborationUpdateEntity extends AbstractWorkspaceEntity {
+export class DocumentCollaborationUpdateEntity extends AbstractEntity {
   @ManyToOne(() => DocumentEntity, {
     fieldName: 'document_id',
     deleteRule: 'cascade',

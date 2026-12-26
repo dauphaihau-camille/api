@@ -32,6 +32,8 @@ describe('ListUsersUseCase', () => {
         total: 25,
       }),
       findById: jest.fn(),
+      findSummariesByIds: jest.fn(),
+      findSummaryByEmail: jest.fn(),
     };
 
     return {
