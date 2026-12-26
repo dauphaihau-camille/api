@@ -4,12 +4,12 @@ import { DocumentAccessResolver } from '~/domains/document/app/policies/document
 import { DocumentAccessGrantRepository } from '~/domains/document/app/ports/document-access-grant.repository';
 import { DocumentAccessSettingRepository } from '~/domains/document/app/ports/document-access-setting.repository';
 import { hasMeaningfulContent } from '~/domains/document/app/utils/document-content.util';
-import { DocumentEntity } from '~/domains/document/infra/persistence/entities/document.entity';
 import type { TeamspaceMemberRole } from '~/domains/teamspace/domain/enums/teamspace-member-role.enum';
 import { WorkspaceRepository } from '~/domains/workspace/app/ports/workspace.repository';
 import type { WorkspaceRole } from '~/domains/workspace/domain/enums/workspace-role.enum';
 import type { SearchDocumentSummary } from '../contracts/search.contract';
 import { resolveSearchWorkspaceForUser } from '../policies/resolve-search-workspace-for-user';
+import type { SearchDocumentRecord } from '../ports/search.repository';
 import { SearchRepository } from '../ports/search.repository';
 
 @Injectable()
@@ -57,7 +57,7 @@ export class SearchWorkspaceDocumentsUseCase {
   }
 
   private async filterViewableDocuments<T extends {
-    document: DocumentEntity;
+    document: SearchDocumentRecord;
     teamspaceMemberRole?: TeamspaceMemberRole;
   }>(
     items: T[],
@@ -76,7 +76,7 @@ export class SearchWorkspaceDocumentsUseCase {
 
     return items.filter((item) => this.documentAccessResolver.resolve({
       actorUserId: userId,
-      documentOwnerUserId: item.document.ownerUser.id,
+      documentOwnerUserId: item.document.ownerUserId,
       documentTeamspaceId: item.document.teamspace?.id,
       teamspaceAccessMode: item.document.teamspace?.accessMode,
       teamspaceMemberRole: item.teamspaceMemberRole,
@@ -88,7 +88,7 @@ export class SearchWorkspaceDocumentsUseCase {
 
   private async mapDocumentsToSummaries(
     items: Array<{
-      document: DocumentEntity;
+      document: SearchDocumentRecord;
       matchedText?: string;
       visitedAt?: Date;
     }>,
@@ -96,9 +96,9 @@ export class SearchWorkspaceDocumentsUseCase {
     return Promise.all(items.map(async (item) => ({
       documentId: item.document.id,
       publicId: item.document.publicId,
-      workspaceId: item.document.workspace.id,
+      workspaceId: item.document.workspaceId,
       teamspaceId: item.document.teamspace?.id,
-      parentDocumentId: item.document.parentDocument?.id,
+      parentDocumentId: item.document.parentDocumentId,
       title: item.document.title,
       hasContent: hasMeaningfulContent(item.document.contentJson),
       breadcrumbPath: await this.buildBreadcrumbPath(item.document),
@@ -109,7 +109,7 @@ export class SearchWorkspaceDocumentsUseCase {
     })));
   }
 
-  private async buildBreadcrumbPath(document: DocumentEntity): Promise<string[]> {
+  private async buildBreadcrumbPath(document: SearchDocumentRecord): Promise<string[]> {
     const breadcrumbPath: string[] = [];
 
     if (document.teamspace?.name) {
@@ -118,7 +118,7 @@ export class SearchWorkspaceDocumentsUseCase {
 
     return [
       ...breadcrumbPath,
-      ...await this.searchRepository.findAncestorTitles(document.parentDocument?.id),
+      ...await this.searchRepository.findAncestorTitles(document.parentDocumentId),
     ];
   }
 }

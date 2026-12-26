@@ -1,14 +1,34 @@
-import type { DocumentEntity } from '../../../document/infra/persistence/entities/document.entity';
+import type { TeamspaceAccessMode } from '../../../teamspace/domain/enums/teamspace-access-mode.enum';
 import type { TeamspaceMemberRole } from '../../../teamspace/domain/enums/teamspace-member-role.enum';
 
+export type SearchDocumentRecord = {
+  id: string;
+  publicId: string;
+  workspaceId: string;
+  teamspace?: {
+    id: string;
+    name: string;
+    accessMode: TeamspaceAccessMode;
+  };
+  parentDocumentId?: string;
+  ownerUserId: string;
+  title: string;
+  contentJson: unknown[];
+  updatedBy: {
+    displayName?: string;
+    email: string;
+  };
+  updatedAt: Date;
+};
+
 export type SearchVisitedDocumentRecord = {
-  document: DocumentEntity;
+  document: SearchDocumentRecord;
   teamspaceMemberRole?: TeamspaceMemberRole;
   visitedAt: Date;
 };
 
 export type SearchMatchedDocumentRecord = {
-  document: DocumentEntity;
+  document: SearchDocumentRecord;
   matchedText?: string;
   teamspaceMemberRole?: TeamspaceMemberRole;
 };

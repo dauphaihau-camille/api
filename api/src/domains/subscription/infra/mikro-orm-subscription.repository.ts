@@ -1,8 +1,8 @@
+import { NotFoundError } from '@mikro-orm/core';
 import { EntityManager } from '@mikro-orm/postgresql';
 import { Injectable } from '@nestjs/common';
 import { countContentBlocks } from '~/domains/document/app/utils/document-content.util';
-import { WorkspaceEntity } from '~/domains/workspace/infra/persistence/entities/workspace.entity';
-import { WorkspaceMemberEntity } from '~/domains/workspace/infra/persistence/entities/workspace-member.entity';
+import { WorkspaceRepository } from '~/domains/workspace/app/ports/workspace.repository';
 import type { WorkspaceSubscriptionRecord } from '../app/contracts/subscription.contract';
 import { SubscriptionRepository } from '../app/ports/subscription.repository';
 import { SubscriptionPlan } from '../domain/enums/subscription-plan.enum';
@@ -11,7 +11,10 @@ import { WorkspaceSubscriptionEntity } from './persistence/entities/workspace-su
 
 @Injectable()
 export class MikroOrmSubscriptionRepository implements SubscriptionRepository {
-  constructor(private readonly entityManager: EntityManager) {}
+  constructor(
+    private readonly entityManager: EntityManager,
+    private readonly workspaceRepository: WorkspaceRepository,
+  ) {}
 
   async findByWorkspaceId(workspaceId: string): Promise<WorkspaceSubscriptionRecord | null> {
     const subscription = await this.entityManager.fork().findOne(
@@ -52,12 +55,16 @@ export class MikroOrmSubscriptionRepository implements SubscriptionRepository {
       return this.toRecord(existing);
     }
 
-    const workspace = await entityManager.findOneOrFail(WorkspaceEntity, {
-      id: input.workspaceId,
-    });
+    const workspaceExists = await this.workspaceRepository.exists(input.workspaceId);
+
+    if (!workspaceExists) {
+      throw NotFoundError.findOneFailed('WorkspaceEntity', {
+        id: input.workspaceId,
+      });
+    }
 
     const subscription = entityManager.create(WorkspaceSubscriptionEntity, {
-      workspace,
+      workspace: input.workspaceId,
       plan: SubscriptionPlan.FREE,
       status: SubscriptionStatus.FREE,
       seatCount: input.seatCount,
@@ -70,9 +77,7 @@ export class MikroOrmSubscriptionRepository implements SubscriptionRepository {
   }
 
   async countBillableMembers(workspaceId: string): Promise<number> {
-    return this.entityManager.fork().count(WorkspaceMemberEntity, {
-      workspace: workspaceId,
-    });
+    return this.workspaceRepository.countMembers(workspaceId);
   }
 
   async countWorkspaceBlocks(workspaceId: string): Promise<number> {
