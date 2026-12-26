@@ -25,12 +25,12 @@ export class GetFavoriteStatusUseCase {
       throw new FavoriteDocumentNotFoundError(documentId);
     }
 
-    const workspace = await resolveFavoriteWorkspaceForUser(this.workspaceRepository, document.workspace.id, currentUser);
+    const workspace = await resolveFavoriteWorkspaceForUser(this.workspaceRepository, document.workspaceId, currentUser);
 
     if (!this.documentAccessResolver.resolve({
       actorUserId: currentUser.userId,
-      documentOwnerUserId: document.ownerUser.id,
-      documentTeamspaceId: document.teamspace?.id,
+      documentOwnerUserId: document.ownerUserId,
+      documentTeamspaceId: document.teamspaceId,
       workspaceRole: workspace.currentUserRole,
     }).canView) {
       throw new FavoriteDocumentNotFoundError(documentId);

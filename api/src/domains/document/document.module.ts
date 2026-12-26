@@ -223,6 +223,7 @@ import { ClaimDocumentInvitationsOnUserCreatedListener } from './listeners/claim
     DocumentAccessSettingRepository,
     DocumentInvitationRepository,
     DocumentDetailQueryRepository,
+    DocumentNavigationQueryRepository,
     DocumentAccessResolver,
     WorkspaceDefaultDocumentProvisioner,
   ],

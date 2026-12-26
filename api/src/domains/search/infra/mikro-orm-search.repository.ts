@@ -6,6 +6,7 @@ import { TeamspaceMemberEntity } from '../../teamspace/infra/persistence/entitie
 import type { TeamspaceMemberRole } from '../../teamspace/domain/enums/teamspace-member-role.enum';
 import {
   SearchRepository,
+  type SearchDocumentRecord,
   type SearchMatchedDocumentRecord,
   type SearchVisitedDocumentRecord,
 } from '../app/ports/search.repository';
@@ -41,7 +42,7 @@ export class MikroOrmSearchRepository implements SearchRepository {
     );
 
     return visits.map((visit) => ({
-      document: visit.document,
+      document: this.toSearchDocumentRecord(visit.document),
       teamspaceMemberRole: visit.document.teamspace?.id
         ? teamspaceMemberRolesByTeamspaceId.get(visit.document.teamspace.id)
         : undefined,
@@ -114,7 +115,7 @@ export class MikroOrmSearchRepository implements SearchRepository {
       }
 
       return [{
-        document,
+        document: this.toSearchDocumentRecord(document),
         matchedText: this.buildMatchedTextSnippet(document.searchText, input.query),
         teamspaceMemberRole: document.teamspace?.id
           ? teamspaceMemberRolesByTeamspaceId.get(document.teamspace.id)
@@ -145,6 +146,30 @@ export class MikroOrmSearchRepository implements SearchRepository {
     }
 
     return ancestorTitles.reverse();
+  }
+
+  private toSearchDocumentRecord(document: DocumentEntity): SearchDocumentRecord {
+    return {
+      id: document.id,
+      publicId: document.publicId,
+      workspaceId: document.workspace.id,
+      teamspace: document.teamspace
+        ? {
+          id: document.teamspace.id,
+          name: document.teamspace.name,
+          accessMode: document.teamspace.accessMode,
+        }
+        : undefined,
+      parentDocumentId: document.parentDocument?.id,
+      ownerUserId: document.ownerUser.id,
+      title: document.title,
+      contentJson: document.contentJson,
+      updatedBy: {
+        displayName: document.updatedBy.displayName,
+        email: document.updatedBy.email,
+      },
+      updatedAt: document.updatedAt,
+    };
   }
 
   private async findDocumentById(

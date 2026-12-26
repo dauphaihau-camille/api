@@ -71,27 +71,23 @@ describe('ListWorkspaceFavoritesUseCase', () => {
 
     favoriteRepository.findFavoritesForWorkspace.mockResolvedValue([
       {
+        id: 'favorite-1',
         createdAt: new Date('2026-01-02T00:00:00.000Z'),
-        workspace: { id: 'workspace-1' },
+        workspaceId: 'workspace-1',
         document: {
           id: 'document-1',
           publicId: 'public-1',
-          teamspace: undefined,
-          parentDocument: undefined,
+          workspaceId: 'workspace-1',
+          teamspaceId: undefined,
+          teamspaceAccessMode: undefined,
+          parentDocumentId: undefined,
           title: 'Parent favorite',
           sortKey: 7,
-          ownerUser: { id: 'user-1' },
-          contentJson: [
-            {
-              id: 'paragraph-1',
-              type: 'paragraph',
-              content: [{ type: 'text', text: 'Hello' }],
-              children: [],
-            },
-          ],
+          ownerUserId: 'user-1',
+          hasContent: true,
         },
       },
-    ] as never);
+    ]);
     navigationRepository.countActiveChildren.mockResolvedValue(2);
 
     const useCase = new ListWorkspaceFavoritesUseCase(
@@ -145,23 +141,23 @@ describe('ListWorkspaceFavoritesUseCase', () => {
 
     favoriteRepository.findFavoritesForWorkspace.mockResolvedValue([
       {
+        id: 'favorite-1',
         createdAt: new Date('2026-01-02T00:00:00.000Z'),
-        workspace: { id: 'workspace-1' },
+        workspaceId: 'workspace-1',
         document: {
           id: 'document-1',
           publicId: 'public-1',
-          teamspace: {
-            id: 'teamspace-1',
-            accessMode: TeamspaceAccessMode.OPEN,
-          },
-          parentDocument: undefined,
+          workspaceId: 'workspace-1',
+          teamspaceId: 'teamspace-1',
+          teamspaceAccessMode: TeamspaceAccessMode.OPEN,
+          parentDocumentId: undefined,
           title: 'Teamspace favorite',
           sortKey: 7,
-          ownerUser: { id: 'another-user' },
-          contentJson: [],
+          ownerUserId: 'another-user',
+          hasContent: false,
         },
       },
-    ] as never);
+    ]);
     navigationRepository.countActiveChildren.mockResolvedValue(0);
 
     const useCase = new ListWorkspaceFavoritesUseCase(
@@ -210,23 +206,23 @@ describe('ListWorkspaceFavoritesUseCase', () => {
     ]));
     favoriteRepository.findFavoritesForWorkspace.mockResolvedValue([
       {
+        id: 'favorite-1',
         createdAt: new Date('2026-01-02T00:00:00.000Z'),
-        workspace: { id: 'workspace-1' },
+        workspaceId: 'workspace-1',
         document: {
           id: 'document-1',
           publicId: 'public-1',
-          teamspace: {
-            id: 'teamspace-1',
-            accessMode: TeamspaceAccessMode.RESTRICTED,
-          },
-          parentDocument: undefined,
+          workspaceId: 'workspace-1',
+          teamspaceId: 'teamspace-1',
+          teamspaceAccessMode: TeamspaceAccessMode.RESTRICTED,
+          parentDocumentId: undefined,
           title: 'Teamspace favorite',
           sortKey: 7,
-          ownerUser: { id: 'another-user' },
-          contentJson: [],
+          ownerUserId: 'another-user',
+          hasContent: false,
         },
       },
-    ] as never);
+    ]);
     navigationRepository.countActiveChildren.mockResolvedValue(0);
 
     const useCase = new ListWorkspaceFavoritesUseCase(
@@ -278,20 +274,23 @@ describe('ListWorkspaceFavoritesUseCase', () => {
 
     favoriteRepository.findFavoritesForWorkspace.mockResolvedValue([
       {
+        id: 'favorite-1',
         createdAt: new Date('2026-01-02T00:00:00.000Z'),
-        workspace: { id: 'workspace-1' },
+        workspaceId: 'workspace-1',
         document: {
           id: 'document-1',
           publicId: 'public-1',
-          teamspace: undefined,
-          parentDocument: undefined,
+          workspaceId: 'workspace-1',
+          teamspaceId: undefined,
+          teamspaceAccessMode: undefined,
+          parentDocumentId: undefined,
           title: 'Shared favorite',
           sortKey: 7,
-          ownerUser: { id: 'another-user' },
-          contentJson: [],
+          ownerUserId: 'another-user',
+          hasContent: false,
         },
       },
-    ] as never);
+    ]);
     accessGrantRepository.findActiveGrantPermissionsByDocumentId.mockResolvedValue(
       new Map([['document-1', DocumentAccessGrantPermission.EDIT]]),
     );

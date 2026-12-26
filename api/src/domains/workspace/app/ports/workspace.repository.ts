@@ -31,6 +31,8 @@ export abstract class WorkspaceRepository {
 
   abstract findById(workspaceId: string): Promise<WorkspaceSummary | null>;
 
+  abstract exists(workspaceId: string): Promise<boolean>;
+
   abstract findWorkspaceAccess(
     workspaceId: string,
     userId: string,
@@ -85,6 +87,8 @@ export abstract class WorkspaceRepository {
     workspaceId: string,
     memberId: string,
   ): Promise<WorkspaceMemberSummary | null>;
+
+  abstract countMembers(workspaceId: string): Promise<number>;
 
   abstract countMembersByRole(
     workspaceId: string,

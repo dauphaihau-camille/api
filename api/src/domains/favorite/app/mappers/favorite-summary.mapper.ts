@@ -1,27 +1,26 @@
-import type { DocumentFavoriteEntity } from '../../infra/persistence/entities/document-favorite.entity';
 import type {
   FavoriteDocumentAccessSummary,
   FavoriteDocumentSummary,
 } from '../contracts/favorite.contract';
+import type { FavoriteRecord } from '../ports/favorite.repository';
 
 export function toFavoriteDocumentSummary(
-  favorite: DocumentFavoriteEntity,
+  favorite: FavoriteRecord,
   input: {
     access: FavoriteDocumentAccessSummary;
     hasChildren: boolean;
-    hasContent: boolean;
   },
 ): FavoriteDocumentSummary {
   return {
     documentId: favorite.document.id,
     publicId: favorite.document.publicId,
-    workspaceId: favorite.workspace.id,
-    teamspaceId: favorite.document.teamspace?.id,
-    parentDocumentId: favorite.document.parentDocument?.id,
+    workspaceId: favorite.workspaceId,
+    teamspaceId: favorite.document.teamspaceId,
+    parentDocumentId: favorite.document.parentDocumentId,
     title: favorite.document.title,
     sortKey: favorite.document.sortKey,
     hasChildren: input.hasChildren,
-    hasContent: input.hasContent,
+    hasContent: favorite.document.hasContent,
     favoritedAt: favorite.createdAt,
     access: input.access,
   };

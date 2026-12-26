@@ -1,32 +1,53 @@
-import type { DocumentEntity } from '~/domains/document/infra/persistence/entities/document.entity';
+import type { TeamspaceAccessMode } from '~/domains/teamspace/domain/enums/teamspace-access-mode.enum';
 import type { TeamspaceMemberRole } from '~/domains/teamspace/domain/enums/teamspace-member-role.enum';
-import type { DocumentFavoriteEntity } from '../../infra/persistence/entities/document-favorite.entity';
+
+export interface FavoriteDocumentRecord {
+  id: string;
+  publicId: string;
+  workspaceId: string;
+  teamspaceId?: string;
+  teamspaceAccessMode?: TeamspaceAccessMode;
+  parentDocumentId?: string;
+  title: string;
+  sortKey: number;
+  ownerUserId: string;
+  hasContent: boolean;
+}
+
+export interface FavoriteRecord {
+  id: string;
+  workspaceId: string;
+  createdAt: Date;
+  document: FavoriteDocumentRecord;
+}
+
+export interface FavoriteReference {
+  id: string;
+}
 
 export abstract class FavoriteRepository {
   abstract findFavoritesForWorkspace(input: {
     workspaceId: string;
     userId: string;
-  }): Promise<DocumentFavoriteEntity[]>;
+  }): Promise<FavoriteRecord[]>;
 
   abstract findTeamspaceMemberRolesForUser(input: {
     teamspaceIds: string[];
     userId: string;
   }): Promise<Map<string, TeamspaceMemberRole>>;
 
-  abstract findActiveDocumentById(documentId: string): Promise<DocumentEntity | null>;
+  abstract findActiveDocumentById(documentId: string): Promise<FavoriteDocumentRecord | null>;
 
   abstract findFavorite(input: {
     documentId: string;
     userId: string;
-  }): Promise<DocumentFavoriteEntity | null>;
+  }): Promise<FavoriteReference | null>;
 
   abstract createFavorite(input: {
     workspaceId: string;
     documentId: string;
     userId: string;
-  }): Promise<DocumentFavoriteEntity>;
+  }): Promise<FavoriteReference>;
 
-  abstract saveFavorite(favorite: DocumentFavoriteEntity): Promise<void>;
-
-  abstract removeFavorite(favorite: DocumentFavoriteEntity): Promise<void>;
+  abstract removeFavorite(favorite: FavoriteReference): Promise<void>;
 }

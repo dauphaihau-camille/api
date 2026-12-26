@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { AuthenticatedUser } from '~/domains/auth/app/auth.types';
 import type { DocumentCapabilities } from '~/domains/document/app/policies/document-access.resolver';
-import { hasMeaningfulContent } from '~/domains/document/app/utils/document-content.util';
 import { DocumentNavigationQueryRepository } from '~/domains/document/app/ports/document-navigation-query.repository';
 import { DocumentAccessGrantRepository } from '~/domains/document/app/ports/document-access-grant.repository';
 import { DocumentAccessSettingRepository } from '~/domains/document/app/ports/document-access-setting.repository';
@@ -43,7 +42,7 @@ export class ListWorkspaceFavoritesUseCase {
 
     const teamspaceIds = Array.from(new Set(
       favorites
-        .map((favorite) => favorite.document.teamspace?.id)
+        .map((favorite) => favorite.document.teamspaceId)
         .filter((teamspaceId): teamspaceId is string => Boolean(teamspaceId)),
     ));
 
@@ -68,11 +67,11 @@ export class ListWorkspaceFavoritesUseCase {
       favorite,
       capabilities: this.documentAccessResolver.resolve({
         actorUserId: currentUser.userId,
-        documentOwnerUserId: favorite.document.ownerUser.id,
-        documentTeamspaceId: favorite.document.teamspace?.id,
-        teamspaceAccessMode: favorite.document.teamspace?.accessMode,
-        teamspaceMemberRole: favorite.document.teamspace?.id
-          ? teamspaceMemberRolesByTeamspaceId.get(favorite.document.teamspace.id)
+        documentOwnerUserId: favorite.document.ownerUserId,
+        documentTeamspaceId: favorite.document.teamspaceId,
+        teamspaceAccessMode: favorite.document.teamspaceAccessMode,
+        teamspaceMemberRole: favorite.document.teamspaceId
+          ? teamspaceMemberRolesByTeamspaceId.get(favorite.document.teamspaceId)
           : undefined,
         directGrantPermission: directGrantPermissionsByDocumentId.get(favorite.document.id),
         workspaceMemberPermission: workspaceMemberPermissionsByDocumentId.get(favorite.document.id),
@@ -98,7 +97,6 @@ export class ListWorkspaceFavoritesUseCase {
       toFavoriteDocumentSummary(favorite, {
         access: toFavoriteDocumentAccessSummary(capabilities),
         hasChildren: hasChildrenByDocumentId.get(favorite.document.id) ?? false,
-        hasContent: hasMeaningfulContent(favorite.document.contentJson),
       }));
   }
 }

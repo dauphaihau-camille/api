@@ -55,6 +55,16 @@ export class MikroOrmWorkspaceRepository implements WorkspaceRepository {
     return workspace ? this.toWorkspaceSummary(workspace, WorkspaceRole.MEMBER) : null;
   }
 
+  async exists(workspaceId: string): Promise<boolean> {
+    const workspace = await this.entityManager.fork().findOne(
+      WorkspaceEntity,
+      { id: workspaceId },
+      { fields: ['id'] },
+    );
+
+    return workspace !== null;
+  }
+
   async findWorkspaceAccess(
     workspaceId: string,
     userId: string,
@@ -385,6 +395,12 @@ export class MikroOrmWorkspaceRepository implements WorkspaceRepository {
     await entityManager.remove(membership).flush();
 
     return summary;
+  }
+
+  async countMembers(workspaceId: string): Promise<number> {
+    return this.entityManager.fork().count(WorkspaceMemberEntity, {
+      workspace: workspaceId,
+    });
   }
 
   async countMembersByRole(

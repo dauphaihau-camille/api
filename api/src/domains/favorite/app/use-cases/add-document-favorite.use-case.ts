@@ -27,36 +27,35 @@ export class AddDocumentFavoriteUseCase {
       throw new FavoriteDocumentNotFoundError(documentId);
     }
 
-    const workspace = await resolveFavoriteWorkspaceForUser(this.workspaceRepository, document.workspace.id, currentUser);
+    const workspace = await resolveFavoriteWorkspaceForUser(this.workspaceRepository, document.workspaceId, currentUser);
 
     if (!this.documentAccessResolver.resolve({
       actorUserId: currentUser.userId,
-      documentOwnerUserId: document.ownerUser.id,
-      documentTeamspaceId: document.teamspace?.id,
+      documentOwnerUserId: document.ownerUserId,
+      documentTeamspaceId: document.teamspaceId,
       workspaceRole: workspace.currentUserRole,
     }).canView) {
       throw new FavoriteDocumentNotFoundError(documentId);
     }
 
-    let favorite = await this.favoriteRepository.findFavorite({
+    const favorite = await this.favoriteRepository.findFavorite({
       documentId: document.id,
       userId: currentUser.userId,
     });
 
     if (!favorite) {
-      favorite = await this.favoriteRepository.createFavorite({
-        workspaceId: document.workspace.id,
+      await this.favoriteRepository.createFavorite({
+        workspaceId: document.workspaceId,
         documentId: document.id,
         userId: currentUser.userId,
       });
-      await this.favoriteRepository.saveFavorite(favorite);
 
       await this.auditService.record({
         action: 'document.favorited',
         resourceType: 'document',
         resourceId: document.id,
         metadata: {
-          workspaceId: document.workspace.id,
+          workspaceId: document.workspaceId,
         },
       });
     }

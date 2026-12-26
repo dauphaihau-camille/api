@@ -6,9 +6,6 @@ import {
   PAYMENT_CONFIG,
   type PaymentConfig,
 } from '~/platform/config/payment.config';
-import { DocumentEntity } from '../document/infra/persistence/entities/document.entity';
-import { WorkspaceEntity } from '../workspace/infra/persistence/entities/workspace.entity';
-import { WorkspaceMemberEntity } from '../workspace/infra/persistence/entities/workspace-member.entity';
 import { WorkspaceModule } from '../workspace/workspace.module';
 import {
   BillingWebhookController,
@@ -33,9 +30,6 @@ import { WorkspaceSubscriptionEntity } from './infra/persistence/entities/worksp
     forwardRef(() => WorkspaceModule),
     PaymentModule,
     MikroOrmModule.forFeature([
-      WorkspaceEntity,
-      WorkspaceMemberEntity,
-      DocumentEntity,
       WorkspaceSubscriptionEntity,
     ]),
   ],
