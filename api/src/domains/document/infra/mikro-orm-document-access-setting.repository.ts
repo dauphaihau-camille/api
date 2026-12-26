@@ -1,12 +1,12 @@
 import { EntityManager } from '@mikro-orm/postgresql';
 import { Injectable } from '@nestjs/common';
-import { UserEntity } from '../../user/infra/persistence/entities/user.entity';
-import { WorkspaceEntity } from '~/domains/workspace/infra/persistence/entities/workspace.entity';
+import { getEntityReference } from '~/platform/persistence/entity-reference';
 import type { DocumentAccessGrantPermission } from '../domain/enums/document-access-grant-permission.enum';
 import {
   DocumentAccessSettingRepository,
   type DocumentAccessSettingSummary,
 } from '../app/ports/document-access-setting.repository';
+import type { UserReference, WorkspaceReference } from './persistence/entities/document-entity-references';
 import { DocumentAccessSettingEntity } from './persistence/entities/document-access-setting.entity';
 import { DocumentEntity } from './persistence/entities/document.entity';
 
@@ -20,7 +20,7 @@ export class MikroOrmDocumentAccessSettingRepository extends DocumentAccessSetti
     const setting = await this.entityManager.fork().findOne(
       DocumentAccessSettingEntity,
       { document: documentId },
-      { populate: ['document', 'updatedBy'] },
+      { populate: ['document'] },
     );
 
     return setting ? this.toSummary(setting) : null;
@@ -59,21 +59,33 @@ export class MikroOrmDocumentAccessSettingRepository extends DocumentAccessSetti
 
     const existingSetting = await repository.findOne(
       { document: input.documentId },
-      { populate: ['document', 'updatedBy'] },
+      { populate: ['document'] },
     );
 
     const setting = existingSetting ??
       repository.create({
-        workspace: entityManager.getReference(WorkspaceEntity, input.workspaceId),
+        workspace: getEntityReference<WorkspaceReference>(
+          entityManager,
+          'WorkspaceEntity',
+          input.workspaceId,
+        ),
         document: entityManager.getReference(DocumentEntity, input.documentId),
-        updatedBy: entityManager.getReference(UserEntity, input.updatedByUserId),
+        updatedBy: getEntityReference<UserReference>(
+          entityManager,
+          'UserEntity',
+          input.updatedByUserId,
+        ),
       });
 
     setting.workspaceMemberPermission = input.permission;
-    setting.updatedBy = entityManager.getReference(UserEntity, input.updatedByUserId);
+    setting.updatedBy = getEntityReference<UserReference>(
+      entityManager,
+      'UserEntity',
+      input.updatedByUserId,
+    );
 
     await entityManager.persist(setting).flush();
-    await entityManager.populate(setting, ['document', 'updatedBy']);
+    await entityManager.populate(setting, ['document']);
 
     return this.toSummary(setting);
   }

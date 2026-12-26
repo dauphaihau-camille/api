@@ -1,7 +1,5 @@
 import { MikroOrmModule } from '@mikro-orm/nestjs';
 import { Module } from '@nestjs/common';
-import { UserEntity } from '../user/infra/persistence/entities/user.entity';
-import { WorkspaceEntity } from '../workspace/infra/persistence/entities/workspace.entity';
 import { WorkspaceModule } from '../workspace/workspace.module';
 import { WorkspacePreferenceController } from './api/rest/workspace-preference.controller';
 import { WorkspacePreferenceRepository } from './app/ports/workspace-preference.repository';
@@ -15,11 +13,7 @@ import { WorkspacePreferenceEntity } from './infra/persistence/entities/workspac
 @Module({
   imports: [
     WorkspaceModule,
-    MikroOrmModule.forFeature([
-      UserEntity,
-      WorkspaceEntity,
-      WorkspacePreferenceEntity,
-    ]),
+    MikroOrmModule.forFeature([WorkspacePreferenceEntity]),
   ],
   controllers: [WorkspacePreferenceController],
   providers: [

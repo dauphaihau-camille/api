@@ -20,6 +20,8 @@ describe('GetUserByIdUseCase', () => {
         total: 1,
       }),
       findById: jest.fn().mockResolvedValue(user),
+      findSummariesByIds: jest.fn().mockResolvedValue([user]),
+      findSummaryByEmail: jest.fn().mockResolvedValue(user),
     };
     const cacheManager: Pick<jest.Mocked<Cache>, 'get' | 'set'> = {
       get: jest.fn().mockResolvedValue(undefined),

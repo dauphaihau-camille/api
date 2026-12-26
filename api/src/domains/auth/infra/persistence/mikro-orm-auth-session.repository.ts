@@ -1,16 +1,22 @@
+import { NotFoundError } from '@mikro-orm/core';
 import { EntityManager } from '@mikro-orm/postgresql';
 import { Injectable } from '@nestjs/common';
+import { getEntityReference } from '~/platform/persistence/entity-reference';
+import { UserAccountStore } from '~/domains/user/app/ports/user-account.repository';
 import {
   AuthSessionRepository,
   CreateUserSessionInput,
 } from '../../app/ports/auth-session.repository';
 import type { UserSession } from '../../domain/models/user-session';
-import { UserEntity } from '../../../user/infra/persistence/entities/user.entity';
+import type { AuthUserReference } from './entities/abstract-auth.entity';
 import { UserSessionEntity } from './entities/user-session.entity';
 
 @Injectable()
 export class MikroOrmAuthSessionRepository implements AuthSessionRepository {
-  constructor(private readonly entityManager: EntityManager) {}
+  constructor(
+    private readonly entityManager: EntityManager,
+    private readonly userAccountStore: UserAccountStore,
+  ) {}
 
   async findById(id: string): Promise<UserSession | null> {
     const sessionRepository = this.entityManager
@@ -25,12 +31,20 @@ export class MikroOrmAuthSessionRepository implements AuthSessionRepository {
   }
 
   async create(input: CreateUserSessionInput): Promise<UserSession> {
+    const user = await this.userAccountStore.findById(input.userId);
+
+    if (!user) {
+      throw NotFoundError.findOneFailed('UserEntity', { id: input.userId });
+    }
+
     const entityManager = this.entityManager.fork();
-    const userRepository = entityManager.getRepository(UserEntity);
     const sessionRepository = entityManager.getRepository(UserSessionEntity);
-    const user = await userRepository.findOneOrFail({ id: input.userId });
     const session = sessionRepository.create({
-      user,
+      user: getEntityReference<AuthUserReference>(
+        entityManager,
+        'UserEntity',
+        user.id,
+      ),
       refreshTokenHash: input.refreshTokenHash,
       expiresAt: input.expiresAt,
       userAgent: input.userAgent,

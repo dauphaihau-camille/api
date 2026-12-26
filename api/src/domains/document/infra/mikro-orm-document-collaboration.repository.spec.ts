@@ -1,9 +1,9 @@
 import type { EntityManager } from '@mikro-orm/postgresql';
+import type { TeamspaceRepository } from '~/domains/teamspace/app/ports/teamspace.repository';
 import { TeamspaceAccessMode } from '../../teamspace/domain/enums/teamspace-access-mode.enum';
 import { TeamspaceMemberRole } from '../../teamspace/domain/enums/teamspace-member-role.enum';
-import { TeamspaceMemberEntity } from '../../teamspace/infra/persistence/entities/teamspace-member.entity';
+import type { WorkspaceRepository } from '~/domains/workspace/app/ports/workspace.repository';
 import { WorkspaceRole } from '../../workspace/domain/enums/workspace-role.enum';
-import { WorkspaceMemberEntity } from '../../workspace/infra/persistence/entities/workspace-member.entity';
 import { MikroOrmDocumentCollaborationRepository } from './mikro-orm-document-collaboration.repository';
 import { DocumentEntity } from './persistence/entities/document.entity';
 
@@ -14,25 +14,36 @@ describe('MikroOrmDocumentCollaborationRepository', () => {
     teamspaceMembership?: Record<string, unknown> | null,
   ) {
     const scopedEntityManager = {
-      findOne: jest.fn()
-        .mockResolvedValueOnce(document)
-        .mockResolvedValueOnce(membership)
-        .mockResolvedValueOnce(teamspaceMembership),
+      findOne: jest.fn().mockResolvedValue(document),
     };
     const entityManager = {
       fork: jest.fn().mockReturnValue(scopedEntityManager),
+    };
+    const workspaceRepository = {
+      findWorkspaceAccess: jest.fn().mockResolvedValue(
+        membership ? { membership } : null,
+      ),
+    };
+    const teamspaceRepository = {
+      findMemberRole: jest.fn().mockResolvedValue(
+        teamspaceMembership ? teamspaceMembership.role : null,
+      ),
     };
 
     return {
       repository: new MikroOrmDocumentCollaborationRepository(
         entityManager as unknown as EntityManager,
+        workspaceRepository as unknown as WorkspaceRepository,
+        teamspaceRepository as unknown as TeamspaceRepository,
       ),
       scopedEntityManager,
+      workspaceRepository,
+      teamspaceRepository,
     };
   }
 
   it('returns no access when the document does not exist', async () => {
-    const { repository, scopedEntityManager } = createRepository(null);
+    const { repository, scopedEntityManager, workspaceRepository } = createRepository(null);
 
     await expect(repository.getAccess('missing-document', 'user-1'))
       .resolves.toBeNull();
@@ -43,24 +54,22 @@ describe('MikroOrmDocumentCollaborationRepository', () => {
       'missing-document',
       { populate: ['workspace', 'teamspace', 'ownerUser'] },
     );
+    expect(workspaceRepository.findWorkspaceAccess).not.toHaveBeenCalled();
   });
 
   it('returns no access when the user is not a workspace member', async () => {
     const document = {
       workspace: { id: 'workspace-1' },
     };
-    const { repository, scopedEntityManager } = createRepository(document, null);
+    const { repository, scopedEntityManager, workspaceRepository } = createRepository(document, null);
 
     await expect(repository.getAccess('document-1', 'outside-user'))
       .resolves.toBeNull();
 
-    expect(scopedEntityManager.findOne).toHaveBeenNthCalledWith(
-      2,
-      WorkspaceMemberEntity,
-      {
-        workspace: 'workspace-1',
-        user: 'outside-user',
-      },
+    expect(scopedEntityManager.findOne).toHaveBeenCalledTimes(1);
+    expect(workspaceRepository.findWorkspaceAccess).toHaveBeenCalledWith(
+      'workspace-1',
+      'outside-user',
     );
   });
 
@@ -104,7 +113,7 @@ describe('MikroOrmDocumentCollaborationRepository', () => {
       title: 'Restricted teamspace document',
       workspace: { id: 'workspace-1' },
     };
-    const { repository, scopedEntityManager } = createRepository(
+    const { repository, teamspaceRepository } = createRepository(
       document,
       { role: WorkspaceRole.MEMBER },
       { role: TeamspaceMemberRole.EDITOR },
@@ -121,13 +130,9 @@ describe('MikroOrmDocumentCollaborationRepository', () => {
       workspaceRole: WorkspaceRole.MEMBER,
     });
 
-    expect(scopedEntityManager.findOne).toHaveBeenNthCalledWith(
-      3,
-      TeamspaceMemberEntity,
-      {
-        teamspace: 'teamspace-1',
-        user: 'user-1',
-      },
+    expect(teamspaceRepository.findMemberRole).toHaveBeenCalledWith(
+      'teamspace-1',
+      'user-1',
     );
   });
 });

@@ -5,19 +5,22 @@ import {
   Property,
   Unique,
 } from '@mikro-orm/core';
-import { WorkspaceEntity } from '~/domains/workspace/infra/persistence/entities/workspace.entity';
-import { AbstractWorkspaceEntity } from '~/domains/workspace/infra/persistence/entities/abstract-workspace.entity';
+import { AbstractEntity } from '~/platform/persistence/abstract-entity';
 import { SubscriptionPlan } from '../../../domain/enums/subscription-plan.enum';
 import { SubscriptionStatus } from '../../../domain/enums/subscription-status.enum';
 
+export interface WorkspaceSubscriptionWorkspaceReference {
+  id: string;
+}
+
 @Entity({ tableName: 'workspace_subscriptions' })
 @Unique({ properties: ['workspace'] })
-export class WorkspaceSubscriptionEntity extends AbstractWorkspaceEntity {
+export class WorkspaceSubscriptionEntity extends AbstractEntity {
   @Property({ fieldName: 'version', version: true })
   version = 1;
 
-  @ManyToOne(() => WorkspaceEntity, { fieldName: 'workspace_id' })
-  workspace!: WorkspaceEntity;
+  @ManyToOne('WorkspaceEntity', { fieldName: 'workspace_id' })
+  workspace!: WorkspaceSubscriptionWorkspaceReference;
 
   @Enum({ items: () => SubscriptionPlan, fieldName: 'plan' })
   plan = SubscriptionPlan.FREE;

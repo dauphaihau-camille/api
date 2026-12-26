@@ -1,10 +1,9 @@
 import { MikroOrmModule } from '@mikro-orm/nestjs';
-import { Module } from '@nestjs/common';
-import { UserEntity } from '../user/infra/persistence/entities/user.entity';
+import { forwardRef, Module } from '@nestjs/common';
 import { DocumentAccessResolver } from '../document/app/policies/document-access.resolver';
-import { DocumentEntity } from '../document/infra/persistence/entities/document.entity';
-import { WorkspaceEntity } from '../workspace/infra/persistence/entities/workspace.entity';
+import { DocumentModule } from '../document/document.module';
 import { AuditModule } from '../../integrations/audit/audit.module';
+import { UserModule } from '../user/user.module';
 import { WorkspaceModule } from '../workspace/workspace.module';
 import { PublishController } from './api/rest/publish.controller';
 import { PublishRepository } from './app/ports/publish.repository';
@@ -18,13 +17,10 @@ import { PublishedDocumentEntity } from './infra/persistence/entities/published-
 @Module({
   imports: [
     AuditModule,
-    WorkspaceModule,
-    MikroOrmModule.forFeature([
-      UserEntity,
-      WorkspaceEntity,
-      DocumentEntity,
-      PublishedDocumentEntity,
-    ]),
+    forwardRef(() => DocumentModule),
+    forwardRef(() => WorkspaceModule),
+    UserModule,
+    MikroOrmModule.forFeature([PublishedDocumentEntity]),
   ],
   controllers: [PublishController],
   providers: [
@@ -38,5 +34,6 @@ import { PublishedDocumentEntity } from './infra/persistence/entities/published-
     UnpublishDocumentUseCase,
     DocumentAccessResolver,
   ],
+  exports: [PublishRepository],
 })
 export class PublishModule {}

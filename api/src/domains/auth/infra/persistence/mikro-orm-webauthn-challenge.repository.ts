@@ -8,7 +8,8 @@ import type {
   WebAuthnChallenge,
   WebAuthnChallengeType,
 } from '../../domain/models/webauthn-challenge';
-import { UserEntity } from '../../../user/infra/persistence/entities/user.entity';
+import { getEntityReference } from '~/platform/persistence/entity-reference';
+import type { AuthUserReference } from './entities/abstract-auth.entity';
 import { WebAuthnChallengeEntity } from './entities/webauthn-challenge.entity';
 
 interface WebAuthnChallengeRow {
@@ -35,7 +36,11 @@ implements WebAuthnChallengeRepository {
       challenge: input.challenge,
       type: input.type,
       user: input.userId
-        ? entityManager.getReference(UserEntity, input.userId)
+        ? getEntityReference<AuthUserReference>(
+          entityManager,
+          'UserEntity',
+          input.userId,
+        )
         : undefined,
       expiresAt: input.expiresAt,
     });

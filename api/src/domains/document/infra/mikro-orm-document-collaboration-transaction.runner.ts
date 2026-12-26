@@ -1,5 +1,7 @@
 import { EntityManager } from '@mikro-orm/postgresql';
 import { Injectable } from '@nestjs/common';
+import { TeamspaceRepository } from '~/domains/teamspace/app/ports/teamspace.repository';
+import { WorkspaceRepository } from '~/domains/workspace/app/ports/workspace.repository';
 import type { DocumentCommandTransaction } from '../app/ports/document-command.repository';
 import { DocumentCollaborationTransactionRunner } from '../app/ports/document-collaboration-transaction-runner';
 import { DocumentSubdocContentService } from '../app/services/document-subdoc-content.service';
@@ -13,6 +15,8 @@ implements DocumentCollaborationTransactionRunner {
   constructor(
     private readonly entityManager: EntityManager,
     private readonly documentSubdocContentService: DocumentSubdocContentService,
+    private readonly teamspaceRepository: TeamspaceRepository,
+    private readonly workspaceRepository: WorkspaceRepository,
   ) {}
 
   run<T>(
@@ -23,9 +27,13 @@ implements DocumentCollaborationTransactionRunner {
         commandRepository: new MikroOrmDocumentCommandRepository(
           transactionalEntityManager,
           this.documentSubdocContentService,
+          this.teamspaceRepository,
+          this.workspaceRepository,
         ),
         collaborationRepository: new MikroOrmDocumentCollaborationRepository(
           transactionalEntityManager,
+          this.workspaceRepository,
+          this.teamspaceRepository,
         ),
         subdocReferenceRepository: new MikroOrmDocumentSubdocReferenceRepository(
           transactionalEntityManager,

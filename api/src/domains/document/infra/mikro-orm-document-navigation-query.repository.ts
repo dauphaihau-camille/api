@@ -1,9 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { EntityManager } from '@mikro-orm/postgresql';
-import { DocumentFavoriteEntity } from '../../favorite/infra/persistence/entities/document-favorite.entity';
+import { FavoriteRepository } from '~/domains/favorite/app/ports/favorite.repository';
+import { TeamspaceRepository } from '~/domains/teamspace/app/ports/teamspace.repository';
 import type { TeamspaceMemberRole } from '../../teamspace/domain/enums/teamspace-member-role.enum';
-import { TeamspaceEntity } from '../../teamspace/infra/persistence/entities/teamspace.entity';
-import { TeamspaceMemberEntity } from '../../teamspace/infra/persistence/entities/teamspace-member.entity';
 import type {
   DocumentBreadcrumbItem,
   DocumentTeamspaceRef,
@@ -13,7 +12,11 @@ import { DocumentEntity } from './persistence/entities/document.entity';
 
 @Injectable()
 export class MikroOrmDocumentNavigationQueryRepository implements DocumentNavigationQueryRepository {
-  constructor(private readonly entityManager: EntityManager) {}
+  constructor(
+    private readonly entityManager: EntityManager,
+    private readonly teamspaceRepository: TeamspaceRepository,
+    private readonly favoriteRepository: FavoriteRepository,
+  ) {}
 
   async findDocument(documentIdentifier: string): Promise<DocumentEntity | null> {
     return this.entityManager.fork().findOne(DocumentEntity, {
@@ -38,9 +41,7 @@ export class MikroOrmDocumentNavigationQueryRepository implements DocumentNaviga
   }
 
   async findTeamspaces(workspaceId: string): Promise<DocumentTeamspaceRef[]> {
-    const teamspaces = await this.entityManager.fork().find(TeamspaceEntity, { workspace: workspaceId }, {
-      orderBy: { name: 'asc' },
-    });
+    const teamspaces = await this.teamspaceRepository.findAllByWorkspaceId(workspaceId);
 
     return teamspaces.map((teamspace) => ({
       id: teamspace.id,
@@ -57,23 +58,10 @@ export class MikroOrmDocumentNavigationQueryRepository implements DocumentNaviga
       return new Map();
     }
 
-    const teamspaceMembers = await this.entityManager.fork().find(
-      TeamspaceMemberEntity,
-      {
-        teamspace: { $in: input.teamspaceIds },
-        user: input.userId,
-      },
-      {
-        populate: ['teamspace'],
-      },
-    );
-
-    return new Map(
-      teamspaceMembers.map((teamspaceMember) => [
-        teamspaceMember.teamspace.id,
-        teamspaceMember.role,
-      ]),
-    );
+    return this.teamspaceRepository.findMemberRolesForUser({
+      teamspaceIds: input.teamspaceIds,
+      userId: input.userId,
+    });
   }
 
   async findRootDocuments(input: {
@@ -180,19 +168,11 @@ export class MikroOrmDocumentNavigationQueryRepository implements DocumentNaviga
       return [];
     }
 
-    const favorites = await this.entityManager.fork().find(
-      DocumentFavoriteEntity,
-      {
-        workspace: input.workspaceId,
-        user: input.userId,
-        document: { $in: input.documentIds },
-      },
-      {
-        populate: ['document'],
-      },
-    );
-
-    return favorites.map((favorite) => favorite.document.id);
+    return this.favoriteRepository.findFavoriteDocumentIds({
+      workspaceId: input.workspaceId,
+      userId: input.userId,
+      documentIds: input.documentIds,
+    });
   }
 
   private async findDocumentById(

@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { DocumentModule } from '../document/document.module';
 import { DocumentAccessResolver } from '../document/app/policies/document-access.resolver';
+import { TeamspaceModule } from '../teamspace/teamspace.module';
+import { UserModule } from '../user/user.module';
 import { WorkspaceModule } from '../workspace/workspace.module';
 import { SearchController } from './api/rest/search.controller';
 import { SearchRepository } from './app/ports/search.repository';
@@ -10,6 +12,8 @@ import { MikroOrmSearchRepository } from './infra/mikro-orm-search.repository';
 @Module({
   imports: [
     DocumentModule,
+    TeamspaceModule,
+    UserModule,
     WorkspaceModule,
   ],
   controllers: [SearchController],

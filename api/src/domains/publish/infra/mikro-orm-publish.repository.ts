@@ -1,7 +1,11 @@
 import { EntityManager } from '@mikro-orm/postgresql';
 import { Injectable } from '@nestjs/common';
-import { UserEntity } from '../../user/infra/persistence/entities/user.entity';
-import { DocumentEntity } from '../../document/infra/persistence/entities/document.entity';
+import { getEntityReference } from '~/platform/persistence/entity-reference';
+import {
+  DocumentPublishQueryRepository,
+  type DocumentPublishSource,
+} from '../../document/app/ports/document-publish-query.repository';
+import { UserRepository } from '../../user/app/ports/user.repository';
 import type {
   PublicBreadcrumbItem,
   PublicDocumentSummary,
@@ -11,16 +15,25 @@ import type {
 import { PublishRepository } from '../app/ports/publish.repository';
 import { collectReferencedSubdocIds, withPublishedSubdocTargets } from '../app/utils/public-document-content.util';
 import { filterCascadePublishedDocuments } from '../app/utils/publish-subtree.util';
-import { PublishedDocumentEntity } from './persistence/entities/published-document.entity';
+import {
+  PublishedDocumentEntity,
+  type PublishedDocumentPublisherReference,
+  type PublishedDocumentReference,
+  type PublishedDocumentWorkspaceReference,
+} from './persistence/entities/published-document.entity';
 
 @Injectable()
 export class MikroOrmPublishRepository implements PublishRepository {
-  constructor(private readonly entityManager: EntityManager) {}
+  constructor(
+    private readonly entityManager: EntityManager,
+    private readonly documentPublishQueryRepository: DocumentPublishQueryRepository,
+    private readonly userRepository: UserRepository,
+  ) {}
 
   async findDocument(documentId: string): Promise<PublishableDocument | null> {
-    const document = await this.entityManager.fork().findOne(DocumentEntity, { id: documentId }, {
-      populate: ['workspace', 'teamspace', 'parentDocument', 'ownerUser'],
-    });
+    const document = await this.documentPublishQueryRepository.findPublishableDocument(
+      documentId,
+    );
 
     return document ? this.toPublishableDocument(document) : null;
   }
@@ -32,7 +45,13 @@ export class MikroOrmPublishRepository implements PublishRepository {
       document: documentId,
     });
 
-    return publishedDocument ? this.toPublishedDocumentRecord(publishedDocument) : null;
+    if (!publishedDocument) {
+      return null;
+    }
+
+    const document = await this.documentPublishQueryRepository.findDocumentById(documentId);
+
+    return this.toPublishedDocumentRecord(publishedDocument, document?.archivedAt);
   }
 
   async findPublishedDocumentById(
@@ -40,11 +59,17 @@ export class MikroOrmPublishRepository implements PublishRepository {
   ): Promise<PublishedDocumentRecord | null> {
     const publishedDocument = await this.entityManager.fork().findOne(PublishedDocumentEntity, {
       id: publishedDocumentId,
-    }, {
-      populate: ['document'],
     });
 
-    return publishedDocument ? this.toPublishedDocumentRecord(publishedDocument) : null;
+    if (!publishedDocument) {
+      return null;
+    }
+
+    const document = await this.documentPublishQueryRepository.findDocumentById(
+      publishedDocument.document.id,
+    );
+
+    return this.toPublishedDocumentRecord(publishedDocument, document?.archivedAt);
   }
 
   async publishDocument(
@@ -53,27 +78,34 @@ export class MikroOrmPublishRepository implements PublishRepository {
   ): Promise<{ publishedDocument: PublishedDocumentRecord; created: boolean }> {
     const entityManager = this.entityManager.fork();
 
-    const rootDocument = await entityManager.findOne(DocumentEntity, { id: documentId }, {
-      populate: ['workspace', 'parentDocument'],
-    });
+    const rootDocument = await this.documentPublishQueryRepository.findDocumentById(documentId);
 
     if (!rootDocument) {
       throw new Error(`Cannot publish missing document ${documentId}.`);
     }
 
-    const subtree = await this.findSubtreeDocuments(entityManager, rootDocument.workspace.id, rootDocument.id, {
+    const subtree = await this.documentPublishQueryRepository.findSubtreeDocuments({
+      workspaceId: rootDocument.workspaceId,
+      rootDocumentId: documentId,
       activeOnly: true,
     });
-    const actor = await entityManager.findOneOrFail(UserEntity, { id: userId });
+    const [actor] = await this.userRepository.findSummariesByIds([userId]);
     const resolvedRootDocument = subtree[0];
+
+    if (!actor) {
+      throw new Error(`User not found: ${userId}`);
+    }
 
     if (!resolvedRootDocument) {
       throw new Error(`Cannot publish missing document subtree for ${documentId}.`);
     }
 
+    await this.documentPublishQueryRepository.clearPublicAccessOverride(documentId);
     resolvedRootDocument.publicAccessOverride = undefined;
 
-    const publishableDocuments = filterCascadePublishedDocuments(subtree);
+    const publishableDocuments = filterCascadePublishedDocuments(
+      subtree.map((item) => this.toPublishSubtreeDocument(item)),
+    );
     const existingPublishedDocuments = await entityManager.find(PublishedDocumentEntity, {
       document: { $in: publishableDocuments.map((item) => item.id) },
     });
@@ -95,9 +127,21 @@ export class MikroOrmPublishRepository implements PublishRepository {
       }
 
       const publishedDocument = entityManager.create(PublishedDocumentEntity, {
-        workspace: subtreeDocument.workspace,
-        document: subtreeDocument,
-        publishedBy: actor,
+        workspace: getEntityReference<PublishedDocumentWorkspaceReference>(
+          entityManager,
+          'WorkspaceEntity',
+          subtreeDocument.workspaceId,
+        ),
+        document: getEntityReference<PublishedDocumentReference>(
+          entityManager,
+          'DocumentEntity',
+          subtreeDocument.id,
+        ),
+        publishedBy: getEntityReference<PublishedDocumentPublisherReference>(
+          entityManager,
+          'UserEntity',
+          actor.id,
+        ),
       });
       entityManager.persist(publishedDocument);
 
@@ -114,30 +158,30 @@ export class MikroOrmPublishRepository implements PublishRepository {
     }
 
     return {
-      publishedDocument: this.toPublishedDocumentRecord(rootPublishedDocument),
+      publishedDocument: this.toPublishedDocumentRecord(
+        rootPublishedDocument,
+        resolvedRootDocument.archivedAt,
+      ),
       created: rootCreated,
     };
   }
 
   async unpublishDocument(documentId: string): Promise<PublishedDocumentRecord | null> {
-    const entityManager = this.entityManager.fork();
-    const rootDocument = await entityManager.findOne(DocumentEntity, {
-      id: documentId,
-    }, {
-      populate: ['workspace', 'parentDocument'],
-    });
+    const rootDocument = await this.documentPublishQueryRepository.findDocumentById(documentId);
 
     if (!rootDocument) {
       return null;
     }
 
-    rootDocument.publicAccessOverride = 'unpublished';
+    await this.documentPublishQueryRepository.markDocumentUnpublished(documentId);
 
-    const subtree = await this.findSubtreeDocuments(entityManager, rootDocument.workspace.id, documentId);
+    const subtree = await this.documentPublishQueryRepository.findSubtreeDocuments({
+      workspaceId: rootDocument.workspaceId,
+      rootDocumentId: documentId,
+    });
+    const entityManager = this.entityManager.fork();
     const publishedDocuments = await entityManager.find(PublishedDocumentEntity, {
       document: { $in: subtree.map((item) => item.id) },
-    }, {
-      populate: ['document'],
     });
     const rootPublishedDocument =
       publishedDocuments.find((item) => item.document.id === documentId) ?? null;
@@ -148,7 +192,9 @@ export class MikroOrmPublishRepository implements PublishRepository {
 
     await entityManager.flush();
 
-    return rootPublishedDocument ? this.toPublishedDocumentRecord(rootPublishedDocument) : null;
+    return rootPublishedDocument
+      ? this.toPublishedDocumentRecord(rootPublishedDocument, rootDocument.archivedAt)
+      : null;
   }
 
   async buildPublicDocumentSummary(
@@ -157,22 +203,21 @@ export class MikroOrmPublishRepository implements PublishRepository {
     const entityManager = this.entityManager.fork();
     const publishedDocument = await entityManager.findOneOrFail(PublishedDocumentEntity, {
       id: publishedDocumentId,
-    }, {
-      populate: ['document'],
     });
-    const document = await entityManager.findOneOrFail(DocumentEntity, {
-      id: publishedDocument.document.id,
-    }, {
-      populate: ['parentDocument'],
-    });
+    const document = await this.documentPublishQueryRepository.findDocumentById(
+      publishedDocument.document.id,
+    );
+
+    if (!document) {
+      throw new Error(`Document not found: ${publishedDocument.document.id}`);
+    }
+
     const breadcrumb = await this.findPublicBreadcrumb(document.id);
     const referencedSubdocIds = collectReferencedSubdocIds(document.contentJson);
     const publishedSubdocuments = referencedSubdocIds.length === 0
       ? []
       : await entityManager.find(PublishedDocumentEntity, {
         document: { $in: referencedSubdocIds },
-      }, {
-        populate: ['document'],
       });
     const publishedSubdocIdByDocumentId = new Map(
       publishedSubdocuments.map((item) => [item.document.id, item.id]),
@@ -192,32 +237,11 @@ export class MikroOrmPublishRepository implements PublishRepository {
 
   async findPublicBreadcrumb(documentId: string): Promise<PublicBreadcrumbItem[]> {
     const entityManager = this.entityManager.fork();
-    const breadcrumbDocuments: DocumentEntity[] = [];
-    let currentDocument = await entityManager.findOne(DocumentEntity, {
-      id: documentId,
-    }, {
-      populate: ['parentDocument'],
-    });
-
-    while (currentDocument) {
-      breadcrumbDocuments.push(currentDocument);
-
-      if (!currentDocument.parentDocument?.id) {
-        break;
-      }
-
-      currentDocument = await entityManager.findOne(DocumentEntity, {
-        id: currentDocument.parentDocument.id,
-      }, {
-        populate: ['parentDocument'],
-      });
-    }
-
-    const orderedDocuments = breadcrumbDocuments.reverse();
+    const orderedDocuments = await this.documentPublishQueryRepository.findBreadcrumbDocuments(
+      documentId,
+    );
     const publishedDocuments = await entityManager.find(PublishedDocumentEntity, {
       document: { $in: orderedDocuments.map((item) => item.id) },
-    }, {
-      populate: ['document'],
     });
     const publishedDocumentByDocumentId = new Map(
       publishedDocuments.map((item) => [item.document.id, item]),
@@ -239,64 +263,30 @@ export class MikroOrmPublishRepository implements PublishRepository {
     });
   }
 
-  private async findSubtreeDocuments(
-    entityManager: EntityManager,
-    workspaceId: string,
-    documentId: string,
-    input?: { activeOnly?: boolean },
-  ): Promise<DocumentEntity[]> {
-    const rootDocument = await entityManager.findOne(DocumentEntity, {
-      id: documentId,
-      workspace: workspaceId,
-      ...(input?.activeOnly ? { archivedAt: null } : {}),
-    }, {
-      populate: ['workspace', 'parentDocument'],
-    });
-
-    if (!rootDocument) {
-      return [];
-    }
-
-    const subtree = [rootDocument];
-    let parentDocumentIds = [rootDocument.id];
-
-    while (parentDocumentIds.length > 0) {
-      const children = await entityManager.find(DocumentEntity, {
-        workspace: workspaceId,
-        parentDocument: { $in: parentDocumentIds },
-        ...(input?.activeOnly ? { archivedAt: null } : {}),
-      }, {
-        populate: ['workspace', 'parentDocument'],
-        orderBy: { sortKey: 'asc', createdAt: 'asc' },
-      });
-
-      if (children.length === 0) {
-        break;
-      }
-
-      subtree.push(...children);
-      parentDocumentIds = children.map((item) => item.id);
-    }
-
-    return subtree;
+  private toPublishSubtreeDocument(document: DocumentPublishSource) {
+    return {
+      ...document,
+      parentDocument: document.parentDocumentId ? { id: document.parentDocumentId } : undefined,
+    };
   }
 
-  private toPublishableDocument(document: DocumentEntity): PublishableDocument {
+  private toPublishableDocument(document: DocumentPublishSource): PublishableDocument {
     return {
       id: document.id,
-      workspaceId: document.workspace.id,
-      ownerUserId: document.ownerUser.id,
-      teamspaceId: document.teamspace?.id,
+      workspaceId: document.workspaceId,
+      ownerUserId: document.ownerUserId,
+      teamspaceId: document.teamspaceId,
     };
   }
 
   private toPublishedDocumentRecord(
     publishedDocument: PublishedDocumentEntity,
+    archivedAt?: Date | null,
   ): PublishedDocumentRecord {
     return {
       id: publishedDocument.id,
       documentId: publishedDocument.document.id,
-      archivedAt: publishedDocument.document.archivedAt,
+      archivedAt,
       createdAt: publishedDocument.createdAt,
     };
   }

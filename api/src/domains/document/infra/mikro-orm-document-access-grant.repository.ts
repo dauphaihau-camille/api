@@ -1,8 +1,9 @@
 import { EntityManager } from '@mikro-orm/postgresql';
 import { Injectable } from '@nestjs/common';
-import { UserEntity } from '../../user/infra/persistence/entities/user.entity';
-import { WorkspaceMemberEntity } from '~/domains/workspace/infra/persistence/entities/workspace-member.entity';
-import { WorkspaceEntity } from '~/domains/workspace/infra/persistence/entities/workspace.entity';
+import { UserRepository } from '~/domains/user/app/ports/user.repository';
+import type { UserSummary } from '~/domains/user/app/user.types';
+import { WorkspaceRepository } from '~/domains/workspace/app/ports/workspace.repository';
+import { getEntityReference } from '~/platform/persistence/entity-reference';
 import { DocumentAccessGrantPermission } from '../domain/enums/document-access-grant-permission.enum';
 import {
   DocumentAccessGrantRepository,
@@ -11,6 +12,10 @@ import {
   type InheritedDocumentAccessGrantSummary,
 } from '../app/ports/document-access-grant.repository';
 import { DocumentAccessGrantEntity } from './persistence/entities/document-access-grant.entity';
+import type {
+  UserReference,
+  WorkspaceReference,
+} from './persistence/entities/document-entity-references';
 import { DocumentEntity } from './persistence/entities/document.entity';
 
 type AncestorDocumentGrantSource = {
@@ -30,7 +35,11 @@ const DOCUMENT_ACCESS_GRANT_PERMISSION_RANK: Record<DocumentAccessGrantPermissio
 
 @Injectable()
 export class MikroOrmDocumentAccessGrantRepository extends DocumentAccessGrantRepository {
-  constructor(private readonly entityManager: EntityManager) {
+  constructor(
+    private readonly entityManager: EntityManager,
+    private readonly workspaceRepository: WorkspaceRepository,
+    private readonly userRepository: UserRepository,
+  ) {
     super();
   }
 
@@ -46,11 +55,15 @@ export class MikroOrmDocumentAccessGrantRepository extends DocumentAccessGrantRe
         revokedAt: null,
       },
       {
-        populate: ['document', 'user', 'grantedBy'],
+        populate: ['document'],
       },
     );
 
-    return grant ? this.toSummary(grant) : null;
+    if (!grant) {
+      return null;
+    }
+
+    return this.toSummaryWithUsers(grant);
   }
 
   async findStrongestActiveGrantInAncestors(input: {
@@ -72,11 +85,13 @@ export class MikroOrmDocumentAccessGrantRepository extends DocumentAccessGrantRe
         revokedAt: null,
       },
       {
-        populate: ['document', 'user', 'grantedBy'],
+        populate: ['document'],
       },
     );
 
-    return this.findStrongestGrant(grants);
+    const strongestGrant = this.findStrongestGrant(grants);
+
+    return strongestGrant ? this.toSummaryWithUsers(strongestGrant) : null;
   }
 
   async findActiveGrantPermissionsByDocumentId(input: {
@@ -127,7 +142,7 @@ export class MikroOrmDocumentAccessGrantRepository extends DocumentAccessGrantRe
           revokedAt: null,
         },
         {
-          populate: ['document', 'user', 'grantedBy'],
+          populate: ['document'],
         },
       );
 
@@ -188,32 +203,24 @@ export class MikroOrmDocumentAccessGrantRepository extends DocumentAccessGrantRe
     workspaceId: string;
     userId: string;
   }): Promise<DocumentAccessGrantUserSummary | null> {
-    const membership = await this.entityManager.fork().findOne(
-      WorkspaceMemberEntity,
-      {
-        workspace: input.workspaceId,
-        user: input.userId,
-      },
-      {
-        populate: ['user'],
-      },
+    const access = await this.workspaceRepository.findWorkspaceAccess(
+      input.workspaceId,
+      input.userId,
     );
 
-    if (!membership) {
+    if (!access) {
       return null;
     }
 
     return {
-      id: membership.user.id,
-      email: membership.user.email,
-      displayName: membership.user.displayName,
+      id: input.userId,
+      email: access.membership.email,
+      displayName: access.membership.displayName,
     };
   }
 
   async findUserById(userId: string): Promise<DocumentAccessGrantUserSummary | null> {
-    const user = await this.entityManager.fork().findOne(UserEntity, {
-      id: userId,
-    });
+    const [user] = await this.userRepository.findSummariesByIds([userId]);
 
     return user
       ? {
@@ -225,9 +232,7 @@ export class MikroOrmDocumentAccessGrantRepository extends DocumentAccessGrantRe
   }
 
   async findUserByEmail(email: string): Promise<DocumentAccessGrantUserSummary | null> {
-    const user = await this.entityManager.fork().findOne(UserEntity, {
-      email,
-    });
+    const user = await this.userRepository.findSummaryByEmail(email);
 
     return user
       ? {
@@ -253,32 +258,44 @@ export class MikroOrmDocumentAccessGrantRepository extends DocumentAccessGrantRe
         user: input.userId,
       },
       {
-        populate: ['document', 'user', 'grantedBy'],
+        populate: ['document'],
       },
     );
 
     if (existingGrant) {
       existingGrant.permission = input.permission;
-      existingGrant.grantedBy = entityManager.getReference(UserEntity, input.grantedByUserId);
+      existingGrant.grantedBy = getEntityReference<UserReference>(
+        entityManager,
+        'UserEntity',
+        input.grantedByUserId,
+      );
       existingGrant.revokedAt = undefined;
       await entityManager.persist(existingGrant).flush();
-      await entityManager.populate(existingGrant, ['document', 'user', 'grantedBy']);
+      await entityManager.populate(existingGrant, ['document']);
 
-      return this.toSummary(existingGrant);
+      return this.toSummaryWithUsers(existingGrant);
     }
 
     const grant = grantRepository.create({
-      workspace: entityManager.getReference(WorkspaceEntity, input.workspaceId),
+      workspace: getEntityReference<WorkspaceReference>(
+        entityManager,
+        'WorkspaceEntity',
+        input.workspaceId,
+      ),
       document: entityManager.getReference(DocumentEntity, input.documentId),
-      user: entityManager.getReference(UserEntity, input.userId),
+      user: getEntityReference<UserReference>(entityManager, 'UserEntity', input.userId),
       permission: input.permission,
-      grantedBy: entityManager.getReference(UserEntity, input.grantedByUserId),
+      grantedBy: getEntityReference<UserReference>(
+        entityManager,
+        'UserEntity',
+        input.grantedByUserId,
+      ),
     });
 
     await entityManager.persist(grant).flush();
-    await entityManager.populate(grant, ['document', 'user', 'grantedBy']);
+    await entityManager.populate(grant, ['document']);
 
-    return this.toSummary(grant);
+    return this.toSummaryWithUsers(grant);
   }
 
   async revokeGrant(input: {
@@ -295,7 +312,7 @@ export class MikroOrmDocumentAccessGrantRepository extends DocumentAccessGrantRe
         revokedAt: null,
       },
       {
-        populate: ['document', 'user', 'grantedBy'],
+        populate: ['document'],
       },
     );
 
@@ -306,7 +323,7 @@ export class MikroOrmDocumentAccessGrantRepository extends DocumentAccessGrantRe
     grant.revokedAt = new Date();
     await entityManager.persist(grant).flush();
 
-    return this.toSummary(grant);
+    return this.toSummaryWithUsers(grant);
   }
 
   async listActiveGrants(documentId: string): Promise<DocumentAccessGrantSummary[]> {
@@ -317,12 +334,12 @@ export class MikroOrmDocumentAccessGrantRepository extends DocumentAccessGrantRe
         revokedAt: null,
       },
       {
-        populate: ['document', 'user', 'grantedBy'],
+        populate: ['document'],
         orderBy: { createdAt: 'asc', id: 'asc' },
       },
     );
 
-    return grants.map((grant) => this.toSummary(grant));
+    return this.toSummaries(grants);
   }
 
   async listStrongestActiveGrantsInAncestors(
@@ -346,7 +363,7 @@ export class MikroOrmDocumentAccessGrantRepository extends DocumentAccessGrantRe
         revokedAt: null,
       },
       {
-        populate: ['document', 'user', 'grantedBy'],
+        populate: ['document'],
       },
     );
 
@@ -364,12 +381,11 @@ export class MikroOrmDocumentAccessGrantRepository extends DocumentAccessGrantRe
     }
 
     const strongestInheritedGrants = Array.from(strongestByUserId.values());
-    
-    return strongestInheritedGrants.map((grant) => {
-      const summary = this.toSummary(grant);
-    
+    const summaries = await this.toSummaries(strongestInheritedGrants);
+
+    return strongestInheritedGrants.map((grant, index) => {
       return {
-        ...summary,
+        ...summaries[index],
         inheritedFromDocument: {
           id: grant.document.id,
           title: grant.document.title,
@@ -378,14 +394,46 @@ export class MikroOrmDocumentAccessGrantRepository extends DocumentAccessGrantRe
     });
   }
 
-  private toSummary(grant: DocumentAccessGrantEntity): DocumentAccessGrantSummary {
+  private async toSummaries(
+    grants: DocumentAccessGrantEntity[],
+  ): Promise<DocumentAccessGrantSummary[]> {
+    if (grants.length === 0) {
+      return [];
+    }
+
+    const userIds = [...new Set(grants.flatMap((grant) => [
+      grant.user.id,
+      grant.grantedBy.id,
+    ]))];
+    const users = await this.userRepository.findSummariesByIds(userIds);
+    const usersById = new Map(users.map((user) => [user.id, user]));
+
+    return grants.map((grant) => this.toSummary(grant, usersById));
+  }
+
+  private async toSummaryWithUsers(
+    grant: DocumentAccessGrantEntity,
+  ): Promise<DocumentAccessGrantSummary> {
+    const users = await this.userRepository.findSummariesByIds(
+      [...new Set([grant.user.id, grant.grantedBy.id])],
+    );
+
+    return this.toSummary(grant, new Map(users.map((user) => [user.id, user])));
+  }
+
+  private toSummary(
+    grant: DocumentAccessGrantEntity,
+    usersById: Map<string, UserSummary>,
+  ): DocumentAccessGrantSummary {
+    const user = usersById.get(grant.user.id);
+
     return {
       id: grant.id,
       documentId: grant.document.id,
       user: {
         id: grant.user.id,
-        email: grant.user.email,
-        displayName: grant.user.displayName,
+        email: user?.email ?? grant.user.email,
+        displayName: user?.displayName ?? grant.user.displayName,
       },
       permission: grant.permission,
       grantedByUserId: grant.grantedBy.id,
@@ -445,8 +493,8 @@ export class MikroOrmDocumentAccessGrantRepository extends DocumentAccessGrantRe
 
   private findStrongestGrant(
     grants: DocumentAccessGrantEntity[],
-  ): DocumentAccessGrantSummary | null {
-    const strongestGrant = grants.reduce<DocumentAccessGrantEntity | undefined>((strongest, grant) => {
+  ): DocumentAccessGrantEntity | undefined {
+    return grants.reduce<DocumentAccessGrantEntity | undefined>((strongest, grant) => {
       if (
         !strongest
         || DOCUMENT_ACCESS_GRANT_PERMISSION_RANK[grant.permission] >
@@ -457,8 +505,6 @@ export class MikroOrmDocumentAccessGrantRepository extends DocumentAccessGrantRe
 
       return strongest;
     }, undefined);
-
-    return strongestGrant ? this.toSummary(strongestGrant) : null;
   }
 
   private compareGrantStrength(

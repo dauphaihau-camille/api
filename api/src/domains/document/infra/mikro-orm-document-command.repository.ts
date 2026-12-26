@@ -1,8 +1,9 @@
 import { LockMode } from '@mikro-orm/core';
 import { EntityManager } from '@mikro-orm/postgresql';
 import { Injectable, Scope } from '@nestjs/common';
-import { UserEntity } from '../../user/infra/persistence/entities/user.entity';
-import { TeamspaceEntity } from '../../teamspace/infra/persistence/entities/teamspace.entity';
+import { getEntityReference } from '~/platform/persistence/entity-reference';
+import { TeamspaceRepository } from '~/domains/teamspace/app/ports/teamspace.repository';
+import { WorkspaceRepository } from '~/domains/workspace/app/ports/workspace.repository';
 import {
   DocumentCommandRepository,
   type CreateDocumentRecordInput,
@@ -11,8 +12,12 @@ import {
 import { DocumentSubdocContentService } from '../app/services/document-subdoc-content.service';
 import { MikroOrmDocumentCollaborationRepository } from './mikro-orm-document-collaboration.repository';
 import { MikroOrmDocumentSubdocReferenceRepository } from './mikro-orm-document-subdoc-reference.repository';
+import type {
+  TeamspaceReference,
+  UserReference,
+  WorkspaceReference,
+} from './persistence/entities/document-entity-references';
 import { DocumentEntity } from './persistence/entities/document.entity';
-import { WorkspaceEntity } from '../../workspace/infra/persistence/entities/workspace.entity';
 
 @Injectable({ scope: Scope.REQUEST })
 export class MikroOrmDocumentCommandRepository implements DocumentCommandRepository {
@@ -21,6 +26,8 @@ export class MikroOrmDocumentCommandRepository implements DocumentCommandReposit
   constructor(
     private readonly entityManager: EntityManager,
     private readonly documentSubdocContentService: DocumentSubdocContentService,
+    private readonly teamspaceRepository: TeamspaceRepository,
+    private readonly workspaceRepository: WorkspaceRepository,
   ) {
     this.scopedEntityManager = entityManager.global ? entityManager.fork() : entityManager;
   }
@@ -34,12 +41,9 @@ export class MikroOrmDocumentCommandRepository implements DocumentCommandReposit
   }
 
   async findTeamspaceByIdInWorkspace(teamspaceId: string, workspaceId: string) {
-    const teamspace = await this.scopedEntityManager.findOne(TeamspaceEntity, {
-      id: teamspaceId,
-      workspace: workspaceId,
-    });
+    const teamspace = await this.teamspaceRepository.findById(teamspaceId);
 
-    if (!teamspace) {
+    if (!teamspace || teamspace.workspaceId !== workspaceId) {
       return null;
     }
 
@@ -52,9 +56,17 @@ export class MikroOrmDocumentCommandRepository implements DocumentCommandReposit
 
   createDocument(input: CreateDocumentRecordInput): DocumentEntity {
     return this.scopedEntityManager.create(DocumentEntity, {
-      workspace: this.scopedEntityManager.getReference(WorkspaceEntity, input.workspaceId),
+      workspace: getEntityReference<WorkspaceReference>(
+        this.scopedEntityManager,
+        'WorkspaceEntity',
+        input.workspaceId,
+      ),
       teamspace: input.teamspaceId
-        ? this.scopedEntityManager.getReference(TeamspaceEntity, input.teamspaceId)
+        ? getEntityReference<TeamspaceReference>(
+          this.scopedEntityManager,
+          'TeamspaceEntity',
+          input.teamspaceId,
+        )
         : undefined,
       parentDocument: input.parentDocumentId
         ? this.scopedEntityManager.getReference(DocumentEntity, input.parentDocumentId)
@@ -64,14 +76,30 @@ export class MikroOrmDocumentCommandRepository implements DocumentCommandReposit
       contentJson: input.contentJson,
       searchText: input.searchText,
       sortKey: input.sortKey,
-      createdBy: this.scopedEntityManager.getReference(UserEntity, input.createdByUserId),
-      ownerUser: this.scopedEntityManager.getReference(UserEntity, input.ownerUserId),
-      updatedBy: this.scopedEntityManager.getReference(UserEntity, input.updatedByUserId),
+      createdBy: getEntityReference<UserReference>(
+        this.scopedEntityManager,
+        'UserEntity',
+        input.createdByUserId,
+      ),
+      ownerUser: getEntityReference<UserReference>(
+        this.scopedEntityManager,
+        'UserEntity',
+        input.ownerUserId,
+      ),
+      updatedBy: getEntityReference<UserReference>(
+        this.scopedEntityManager,
+        'UserEntity',
+        input.updatedByUserId,
+      ),
     });
   }
 
   assignUpdatedByUser(document: DocumentEntity, userId: string): void {
-    document.updatedBy = this.scopedEntityManager.getReference(UserEntity, userId);
+    document.updatedBy = getEntityReference<UserReference>(
+      this.scopedEntityManager,
+      'UserEntity',
+      userId,
+    );
   }
 
   async saveDocument(document: DocumentEntity): Promise<void> {
@@ -100,9 +128,13 @@ export class MikroOrmDocumentCommandRepository implements DocumentCommandReposit
         commandRepository: new MikroOrmDocumentCommandRepository(
           transactionalEntityManager,
           this.documentSubdocContentService,
+          this.teamspaceRepository,
+          this.workspaceRepository,
         ),
         collaborationRepository: new MikroOrmDocumentCollaborationRepository(
           transactionalEntityManager,
+          this.workspaceRepository,
+          this.teamspaceRepository,
         ),
         subdocReferenceRepository: new MikroOrmDocumentSubdocReferenceRepository(transactionalEntityManager),
       }));

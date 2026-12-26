@@ -1,9 +1,8 @@
 import { LockMode, OptimisticLockError } from '@mikro-orm/core';
 import { EntityManager } from '@mikro-orm/postgresql';
 import { Injectable } from '@nestjs/common';
-import { UserEntity } from '../../user/infra/persistence/entities/user.entity';
-import { StorageService } from '~/integrations/storage/app/ports/storage.service';
-import { resolveUserAvatarUrl } from '~/integrations/storage/app/user-avatar-url.util';
+import { getEntityReference } from '~/platform/persistence/entity-reference';
+import { UserRepository } from '~/domains/user/app/ports/user.repository';
 import {
   WorkspaceMemberVersionConflictError,
   WorkspaceRepository,
@@ -17,13 +16,23 @@ import type {
 } from '../app/contracts/workspace.contract';
 import { WorkspaceRole } from '../domain/enums/workspace-role.enum';
 import { WorkspaceEntity } from './persistence/entities/workspace.entity';
-import { WorkspaceMemberEntity } from './persistence/entities/workspace-member.entity';
+import {
+  WorkspaceMemberEntity,
+  type WorkspaceMemberUserReference,
+} from './persistence/entities/workspace-member.entity';
+
+interface MemberUserSummary {
+  id: string;
+  email: string;
+  displayName?: string;
+  avatar?: string;
+}
 
 @Injectable()
 export class MikroOrmWorkspaceRepository implements WorkspaceRepository {
   constructor(
     private readonly entityManager: EntityManager,
-    private readonly storageService: StorageService,
+    private readonly userRepository: UserRepository,
   ) {}
 
   async findAllForUser(userId: string): Promise<WorkspaceSummary[]> {
@@ -76,7 +85,7 @@ export class MikroOrmWorkspaceRepository implements WorkspaceRepository {
         user: userId,
       },
       {
-        populate: ['workspace', 'user'],
+        populate: ['workspace'],
       },
     );
 
@@ -84,9 +93,15 @@ export class MikroOrmWorkspaceRepository implements WorkspaceRepository {
       return null;
     }
 
+    const user = await this.findUserSummary(membership.user.id);
+
+    if (!user) {
+      return null;
+    }
+
     return {
       workspace: this.toWorkspaceSummary(membership.workspace, membership.role),
-      membership: this.toMemberSummary(membership),
+      membership: this.toMemberSummary(membership, user),
     };
   }
 
@@ -99,8 +114,11 @@ export class MikroOrmWorkspaceRepository implements WorkspaceRepository {
     const entityManager = this.entityManager.fork();
     const workspaceRepository = entityManager.getRepository(WorkspaceEntity);
     const membershipRepository = entityManager.getRepository(WorkspaceMemberEntity);
-    const userRepository = entityManager.getRepository(UserEntity);
-    const owner = await userRepository.findOneOrFail({ id: input.ownerUserId });
+    const owner = await this.findUserSummary(input.ownerUserId);
+
+    if (!owner) {
+      throw new Error(`User not found: ${input.ownerUserId}`);
+    }
 
     const workspace = workspaceRepository.create({
       name: input.name,
@@ -110,7 +128,11 @@ export class MikroOrmWorkspaceRepository implements WorkspaceRepository {
 
     const membership = membershipRepository.create({
       workspace,
-      user: owner,
+      user: getEntityReference<WorkspaceMemberUserReference>(
+        entityManager,
+        'UserEntity',
+        owner.id,
+      ),
       role: WorkspaceRole.OWNER,
       joinedAt: new Date(),
     });
@@ -119,7 +141,7 @@ export class MikroOrmWorkspaceRepository implements WorkspaceRepository {
 
     return {
       workspace: this.toWorkspaceSummary(workspace, membership.role),
-      membership: this.toMemberSummary(membership),
+      membership: this.toMemberSummary(membership, owner),
     };
   }
 
@@ -190,7 +212,6 @@ export class MikroOrmWorkspaceRepository implements WorkspaceRepository {
       WorkspaceMemberEntity,
       { workspace: workspaceId },
       {
-        populate: ['user'],
         orderBy: {
           role: 'asc',
           joinedAt: 'asc',
@@ -198,7 +219,15 @@ export class MikroOrmWorkspaceRepository implements WorkspaceRepository {
       },
     );
 
-    return memberships.map((membership) => this.toMemberSummary(membership));
+    const usersById = await this.findUserSummaries(
+      memberships.map((membership) => membership.user.id),
+    );
+
+    return memberships.flatMap((membership) => {
+      const user = usersById.get(membership.user.id);
+
+      return user ? [this.toMemberSummary(membership, user)] : [];
+    });
   }
 
   async searchMembers(input: {
@@ -209,69 +238,39 @@ export class MikroOrmWorkspaceRepository implements WorkspaceRepository {
     const entityManager = this.entityManager.fork();
     const normalizedQuery = input.query?.trim().toLowerCase();
 
-    if (!normalizedQuery) {
-      const memberships = await entityManager.find(
-        WorkspaceMemberEntity,
-        { workspace: input.workspaceId },
-        {
-          populate: ['user'],
-          orderBy: {
-            role: 'asc',
-            joinedAt: 'asc',
-          },
-          limit: input.limit,
-        },
-      );
-
-      return memberships.map((membership) => this.toMemberSummary(membership));
-    }
-
-    const matches = await entityManager.getConnection().execute<Array<{ member_id: string }>>(
-      `
-        select wm.id as member_id
-        from workspace_members wm
-        inner join users u on u.id = wm.user_id
-        where wm.workspace_id = ?
-          and (
-            lower(u.email) like ?
-            or lower(coalesce(u.display_name, '')) like ?
-          )
-        order by wm.role asc, wm.joined_at asc
-        limit ?
-      `,
-      [input.workspaceId, `%${normalizedQuery}%`, `%${normalizedQuery}%`, input.limit],
-    );
-
-    if (matches.length === 0) {
-      return [];
-    }
-
     const memberships = await entityManager.find(
       WorkspaceMemberEntity,
+      { workspace: input.workspaceId },
       {
-        id: {
-          $in: matches.map((match) => match.member_id),
-        },
-      },
-      {
-        populate: ['user'],
         orderBy: {
           role: 'asc',
           joinedAt: 'asc',
         },
+        ...(normalizedQuery ? {} : { limit: input.limit }),
       },
     );
 
-    const membershipsById = new Map(memberships.map((membership) => [
-      membership.id,
-      membership,
-    ]));
+    if (memberships.length === 0) {
+      return [];
+    }
 
-    return matches.flatMap((match) => {
-      const membership = membershipsById.get(match.member_id);
+    const usersById = await this.findUserSummaries(
+      memberships.map((membership) => membership.user.id),
+    );
+    const rows = memberships.flatMap((membership) => {
+      const user = usersById.get(membership.user.id);
 
-      return membership ? [this.toMemberSummary(membership)] : [];
+      return user ? [{ membership, user }] : [];
     });
+    const matchingRows = normalizedQuery
+      ? rows.filter(({ user }) =>
+        user.email.toLowerCase().includes(normalizedQuery)
+        || (user.displayName ?? '').toLowerCase().includes(normalizedQuery))
+      : rows;
+
+    return matchingRows
+      .slice(0, input.limit)
+      .map(({ membership, user }) => this.toMemberSummary(membership, user));
   }
 
   async findMemberById(
@@ -284,25 +283,26 @@ export class MikroOrmWorkspaceRepository implements WorkspaceRepository {
         id: memberId,
         workspace: workspaceId,
       },
-      {
-        populate: ['user'],
-      },
     );
 
-    return membership ? this.toMemberSummary(membership) : null;
+    if (!membership) {
+      return null;
+    }
+
+    const user = await this.findUserSummary(membership.user.id);
+
+    return user ? this.toMemberSummary(membership, user) : null;
   }
 
   async findUserByEmail(email: string): Promise<WorkspaceUserRecord | null> {
-    const user = await this.entityManager.fork().findOne(UserEntity, {
-      email: email.toLowerCase(),
-    });
+    const user = await this.userRepository.findSummaryByEmail(email.toLowerCase());
 
     return user
       ? {
         id: user.id,
         email: user.email,
         displayName: user.displayName,
-        avatar: resolveUserAvatarUrl(user, this.storageService),
+        avatar: user.avatar,
       }
       : null;
   }
@@ -314,21 +314,28 @@ export class MikroOrmWorkspaceRepository implements WorkspaceRepository {
   }): Promise<WorkspaceMemberSummary> {
     const entityManager = this.entityManager.fork();
     const membershipRepository = entityManager.getRepository(WorkspaceMemberEntity);
-    const userRepository = entityManager.getRepository(UserEntity);
     const workspaceRepository = entityManager.getRepository(WorkspaceEntity);
     const workspace = await workspaceRepository.findOneOrFail({ id: input.workspaceId });
-    const user = await userRepository.findOneOrFail({ id: input.userId });
+    const user = await this.findUserSummary(input.userId);
+
+    if (!user) {
+      throw new Error(`User not found: ${input.userId}`);
+    }
+
     const membership = membershipRepository.create({
       workspace,
-      user,
+      user: getEntityReference<WorkspaceMemberUserReference>(
+        entityManager,
+        'UserEntity',
+        input.userId,
+      ),
       role: input.role,
       joinedAt: new Date(),
     });
 
     await entityManager.persist(membership).flush();
-    await entityManager.populate(membership, ['user']);
 
-    return this.toMemberSummary(membership);
+    return this.toMemberSummary(membership, user);
   }
 
   async updateMemberRole(input: {
@@ -347,7 +354,6 @@ export class MikroOrmWorkspaceRepository implements WorkspaceRepository {
           workspace: input.workspaceId,
         },
         {
-          populate: ['user'],
           lockMode: LockMode.OPTIMISTIC,
           lockVersion: input.version,
         },
@@ -357,10 +363,16 @@ export class MikroOrmWorkspaceRepository implements WorkspaceRepository {
         return null;
       }
 
+      const user = await this.findUserSummary(membership.user.id);
+
+      if (!user) {
+        return null;
+      }
+
       membership.role = input.role;
       await entityManager.persist(membership).flush();
 
-      return this.toMemberSummary(membership);
+      return this.toMemberSummary(membership, user);
     }
     catch (error) {
       if (error instanceof OptimisticLockError) {
@@ -382,16 +394,19 @@ export class MikroOrmWorkspaceRepository implements WorkspaceRepository {
         id: memberId,
         workspace: workspaceId,
       },
-      {
-        populate: ['user'],
-      },
     );
 
     if (!membership) {
       return null;
     }
 
-    const summary = this.toMemberSummary(membership);
+    const user = await this.findUserSummary(membership.user.id);
+
+    if (!user) {
+      return null;
+    }
+
+    const summary = this.toMemberSummary(membership, user);
     await entityManager.remove(membership).flush();
 
     return summary;
@@ -429,18 +444,39 @@ export class MikroOrmWorkspaceRepository implements WorkspaceRepository {
     };
   }
 
-  private toMemberSummary(membership: WorkspaceMemberEntity): WorkspaceMemberSummary {
-    const avatar = resolveUserAvatarUrl(membership.user, this.storageService);
-
+  private toMemberSummary(
+    membership: WorkspaceMemberEntity,
+    user: MemberUserSummary,
+  ): WorkspaceMemberSummary {
     return {
       id: membership.id,
       version: membership.version,
       userId: membership.user.id,
-      email: membership.user.email,
-      displayName: membership.user.displayName,
-      ...(avatar ? { avatar } : {}),
+      email: user.email,
+      displayName: user.displayName,
+      ...(user.avatar ? { avatar: user.avatar } : {}),
       role: membership.role,
       joinedAt: membership.joinedAt,
     };
+  }
+
+  private async findUserSummary(userId: string): Promise<MemberUserSummary | null> {
+    const users = await this.findUserSummaries([userId]);
+
+    return users.get(userId) ?? null;
+  }
+
+  private async findUserSummaries(
+    userIds: string[],
+  ): Promise<Map<string, MemberUserSummary>> {
+    const uniqueIds = Array.from(new Set(userIds));
+
+    if (uniqueIds.length === 0) {
+      return new Map();
+    }
+
+    const users = await this.userRepository.findSummariesByIds(uniqueIds);
+
+    return new Map(users.map((user): [string, MemberUserSummary] => [user.id, user]));
   }
 }

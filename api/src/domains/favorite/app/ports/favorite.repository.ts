@@ -50,4 +50,10 @@ export abstract class FavoriteRepository {
   }): Promise<FavoriteReference>;
 
   abstract removeFavorite(favorite: FavoriteReference): Promise<void>;
+
+  abstract findFavoriteDocumentIds(input: {
+    workspaceId: string;
+    userId: string;
+    documentIds: string[];
+  }): Promise<string[]>;
 }

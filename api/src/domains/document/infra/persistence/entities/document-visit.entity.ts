@@ -1,22 +1,21 @@
 import {
   Entity, ManyToOne, Property, Unique, 
 } from '@mikro-orm/core';
-import { UserEntity } from '../../../../user/infra/persistence/entities/user.entity';
-import { WorkspaceEntity } from '~/domains/workspace/infra/persistence/entities/workspace.entity';
-import { AbstractWorkspaceEntity } from '~/domains/workspace/infra/persistence/entities/abstract-workspace.entity';
+import { AbstractEntity } from '~/platform/persistence/abstract-entity';
+import type { UserReference, WorkspaceReference } from './document-entity-references';
 import { DocumentEntity } from './document.entity';
 
 @Entity({ tableName: 'document_visits' })
 @Unique({ properties: ['user', 'document'] })
-export class DocumentVisitEntity extends AbstractWorkspaceEntity {
-  @ManyToOne(() => WorkspaceEntity, { fieldName: 'workspace_id' })
-  workspace!: WorkspaceEntity;
+export class DocumentVisitEntity extends AbstractEntity {
+  @ManyToOne('WorkspaceEntity', { fieldName: 'workspace_id' })
+  workspace!: WorkspaceReference;
 
   @ManyToOne(() => DocumentEntity, { fieldName: 'document_id' })
   document!: DocumentEntity;
 
-  @ManyToOne(() => UserEntity, { fieldName: 'user_id' })
-  user!: UserEntity;
+  @ManyToOne('UserEntity', { fieldName: 'user_id' })
+  user!: UserReference;
 
   @Property({ fieldName: 'last_visited_at' })
   lastVisitedAt = new Date();

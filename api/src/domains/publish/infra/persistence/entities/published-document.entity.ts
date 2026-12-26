@@ -1,20 +1,33 @@
 import {
-  Entity, ManyToOne, OneToOne, Unique, 
+  Entity,
+  ManyToOne,
+  OneToOne,
+  Unique,
 } from '@mikro-orm/core';
-import { UserEntity } from '../../../../user/infra/persistence/entities/user.entity';
-import { DocumentEntity } from '~/domains/document/infra/persistence/entities/document.entity';
-import { WorkspaceEntity } from '~/domains/workspace/infra/persistence/entities/workspace.entity';
-import { AbstractWorkspaceEntity } from '~/domains/workspace/infra/persistence/entities/abstract-workspace.entity';
+import { AbstractEntity } from '~/platform/persistence/abstract-entity';
+
+export interface PublishedDocumentWorkspaceReference {
+  id: string;
+}
+
+export interface PublishedDocumentReference {
+  id: string;
+  archivedAt?: Date;
+}
+
+export interface PublishedDocumentPublisherReference {
+  id: string;
+}
 
 @Entity({ tableName: 'published_documents' })
 @Unique({ properties: ['document'] })
-export class PublishedDocumentEntity extends AbstractWorkspaceEntity {
-  @ManyToOne(() => WorkspaceEntity, { fieldName: 'workspace_id' })
-  workspace!: WorkspaceEntity;
+export class PublishedDocumentEntity extends AbstractEntity {
+  @ManyToOne('WorkspaceEntity', { fieldName: 'workspace_id' })
+  workspace!: PublishedDocumentWorkspaceReference;
 
-  @OneToOne(() => DocumentEntity, { fieldName: 'document_id' })
-  document!: DocumentEntity;
+  @OneToOne('DocumentEntity', { fieldName: 'document_id' })
+  document!: PublishedDocumentReference;
 
-  @ManyToOne(() => UserEntity, { fieldName: 'published_by' })
-  publishedBy!: UserEntity;
+  @ManyToOne('UserEntity', { fieldName: 'published_by' })
+  publishedBy!: PublishedDocumentPublisherReference;
 }

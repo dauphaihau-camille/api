@@ -4,12 +4,12 @@ import {
   Property,
   Unique,
 } from '@mikro-orm/core';
-import { AbstractWorkspaceEntity } from '~/domains/workspace/infra/persistence/entities/abstract-workspace.entity';
+import { AbstractEntity } from '~/platform/persistence/abstract-entity';
 import { DocumentEntity } from './document.entity';
 
 @Entity({ tableName: 'document_collaboration_snapshots' })
 @Unique({ properties: ['document'] })
-export class DocumentCollaborationSnapshotEntity extends AbstractWorkspaceEntity {
+export class DocumentCollaborationSnapshotEntity extends AbstractEntity {
   @ManyToOne(() => DocumentEntity, {
     fieldName: 'document_id',
     deleteRule: 'cascade',

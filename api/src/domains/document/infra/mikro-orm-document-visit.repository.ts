@@ -1,14 +1,21 @@
 import { EntityManager } from '@mikro-orm/postgresql';
 import { Injectable } from '@nestjs/common';
-import { UserEntity } from '../../user/infra/persistence/entities/user.entity';
+import { UserRepository } from '~/domains/user/app/ports/user.repository';
+import { getEntityReference } from '~/platform/persistence/entity-reference';
 import { DocumentVisitRepository } from '../app/ports/document-visit.repository';
+import type {
+  UserReference,
+  WorkspaceReference,
+} from './persistence/entities/document-entity-references';
 import { DocumentEntity } from './persistence/entities/document.entity';
-import { WorkspaceEntity } from '../../workspace/infra/persistence/entities/workspace.entity';
 import { DocumentVisitEntity } from './persistence/entities/document-visit.entity';
 
 @Injectable()
 export class MikroOrmDocumentVisitRepository implements DocumentVisitRepository {
-  constructor(private readonly entityManager: EntityManager) {}
+  constructor(
+    private readonly entityManager: EntityManager,
+    private readonly userRepository: UserRepository,
+  ) {}
 
   async findRecentVisit(input: { workspaceId: string; userId: string }): Promise<{ documentId: string } | null> {
     const visit = await this.entityManager.fork().findOne(DocumentVisitEntity, {
@@ -29,15 +36,25 @@ export class MikroOrmDocumentVisitRepository implements DocumentVisitRepository 
     userId: string;
   }): Promise<void> {
     const entityManager = this.entityManager.fork();
-    const [user, existingVisit] = await Promise.all([
-      entityManager.findOneOrFail(UserEntity, { id: input.userId }),
+    const [userSummaries, existingVisit] = await Promise.all([
+      this.userRepository.findSummariesByIds([input.userId]),
       entityManager.findOne(DocumentVisitEntity, {
         user: input.userId,
         document: input.documentId,
       }),
     ]);
+
+    if (userSummaries.length === 0) {
+      throw new Error(`User not found: ${input.userId}`);
+    }
+
+    const user = getEntityReference<UserReference>(entityManager, 'UserEntity', input.userId);
     const document = entityManager.getReference(DocumentEntity, input.documentId);
-    const workspace = entityManager.getReference(WorkspaceEntity, input.workspaceId);
+    const workspace = getEntityReference<WorkspaceReference>(
+      entityManager,
+      'WorkspaceEntity',
+      input.workspaceId,
+    );
 
     const visit = existingVisit ?? entityManager.create(DocumentVisitEntity, {
       workspace,

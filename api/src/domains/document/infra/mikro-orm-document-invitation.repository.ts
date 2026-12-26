@@ -1,12 +1,12 @@
 import { EntityManager } from '@mikro-orm/postgresql';
 import { Injectable } from '@nestjs/common';
-import { UserEntity } from '../../user/infra/persistence/entities/user.entity';
-import { WorkspaceEntity } from '~/domains/workspace/infra/persistence/entities/workspace.entity';
+import { getEntityReference } from '~/platform/persistence/entity-reference';
 import { DocumentAccessGrantPermission } from '../domain/enums/document-access-grant-permission.enum';
 import {
   DocumentInvitationRepository,
   type DocumentInvitationSummary,
 } from '../app/ports/document-invitation.repository';
+import type { UserReference, WorkspaceReference } from './persistence/entities/document-entity-references';
 import { DocumentEntity } from './persistence/entities/document.entity';
 import { DocumentInvitationEntity } from './persistence/entities/document-invitation.entity';
 
@@ -32,26 +32,38 @@ export class MikroOrmDocumentInvitationRepository extends DocumentInvitationRepo
 
     if (existingInvitation) {
       existingInvitation.permission = input.permission;
-      existingInvitation.invitedBy = entityManager.getReference(UserEntity, input.invitedByUserId);
+      existingInvitation.invitedBy = getEntityReference<UserReference>(
+        entityManager,
+        'UserEntity',
+        input.invitedByUserId,
+      );
       existingInvitation.acceptedAt = undefined;
       existingInvitation.acceptedBy = undefined;
       existingInvitation.revokedAt = undefined;
       await entityManager.persist(existingInvitation).flush();
-      await entityManager.populate(existingInvitation, ['document', 'workspace', 'invitedBy']);
+      await entityManager.populate(existingInvitation, ['document']);
 
       return this.toSummary(existingInvitation);
     }
 
     const invitation = invitationRepository.create({
-      workspace: entityManager.getReference(WorkspaceEntity, input.workspaceId),
+      workspace: getEntityReference<WorkspaceReference>(
+        entityManager,
+        'WorkspaceEntity',
+        input.workspaceId,
+      ),
       document: entityManager.getReference(DocumentEntity, input.documentId),
       email: input.email,
       permission: input.permission,
-      invitedBy: entityManager.getReference(UserEntity, input.invitedByUserId),
+      invitedBy: getEntityReference<UserReference>(
+        entityManager,
+        'UserEntity',
+        input.invitedByUserId,
+      ),
     });
 
     await entityManager.persist(invitation).flush();
-    await entityManager.populate(invitation, ['document', 'workspace', 'invitedBy']);
+    await entityManager.populate(invitation, ['document']);
 
     return this.toSummary(invitation);
   }
@@ -65,7 +77,7 @@ export class MikroOrmDocumentInvitationRepository extends DocumentInvitationRepo
         revokedAt: null,
       },
       {
-        populate: ['document', 'workspace', 'invitedBy'],
+        populate: ['document'],
         orderBy: { createdAt: 'asc', id: 'asc' },
       },
     );
@@ -82,7 +94,7 @@ export class MikroOrmDocumentInvitationRepository extends DocumentInvitationRepo
         revokedAt: null,
       },
       {
-        populate: ['document', 'workspace', 'invitedBy'],
+        populate: ['document'],
         orderBy: { createdAt: 'asc', id: 'asc' },
       },
     );
@@ -106,7 +118,11 @@ export class MikroOrmDocumentInvitationRepository extends DocumentInvitationRepo
       return;
     }
 
-    invitation.acceptedBy = entityManager.getReference(UserEntity, input.userId);
+    invitation.acceptedBy = getEntityReference<UserReference>(
+      entityManager,
+      'UserEntity',
+      input.userId,
+    );
     invitation.acceptedAt = new Date();
     await entityManager.persist(invitation).flush();
   }
@@ -126,7 +142,7 @@ export class MikroOrmDocumentInvitationRepository extends DocumentInvitationRepo
         revokedAt: null,
       },
       {
-        populate: ['document', 'workspace', 'invitedBy'],
+        populate: ['document'],
       },
     );
 
@@ -155,7 +171,7 @@ export class MikroOrmDocumentInvitationRepository extends DocumentInvitationRepo
         revokedAt: null,
       },
       {
-        populate: ['document', 'workspace', 'invitedBy'],
+        populate: ['document'],
       },
     );
 

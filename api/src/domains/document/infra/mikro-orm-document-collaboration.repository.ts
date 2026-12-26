@@ -1,8 +1,8 @@
 import { LockMode } from '@mikro-orm/core';
 import { EntityManager } from '@mikro-orm/postgresql';
 import { Injectable } from '@nestjs/common';
-import { TeamspaceMemberEntity } from '../../teamspace/infra/persistence/entities/teamspace-member.entity';
-import { WorkspaceMemberEntity } from '../../workspace/infra/persistence/entities/workspace-member.entity';
+import { TeamspaceRepository } from '~/domains/teamspace/app/ports/teamspace.repository';
+import { WorkspaceRepository } from '~/domains/workspace/app/ports/workspace.repository';
 import type {
   DocumentCollaborationAccess,
   PersistedDocumentCollaborationState,
@@ -19,7 +19,11 @@ import { DocumentSubdocReferenceEntity } from './persistence/entities/document-s
 
 @Injectable()
 export class MikroOrmDocumentCollaborationRepository extends DocumentCollaborationRepository {
-  constructor(private readonly entityManager: EntityManager) {
+  constructor(
+    private readonly entityManager: EntityManager,
+    private readonly workspaceRepository: WorkspaceRepository,
+    private readonly teamspaceRepository: TeamspaceRepository,
+  ) {
     super();
   }
 
@@ -37,20 +41,17 @@ export class MikroOrmDocumentCollaborationRepository extends DocumentCollaborati
       return null;
     }
 
-    const membership = await entityManager.findOne(WorkspaceMemberEntity, {
-      workspace: document.workspace.id,
-      user: userId,
-    });
+    const workspaceAccess = await this.workspaceRepository.findWorkspaceAccess(
+      document.workspace.id,
+      userId,
+    );
 
-    if (!membership) {
+    if (!workspaceAccess) {
       return null;
     }
 
-    const teamspaceMembership = document.teamspace
-      ? await entityManager.findOne(TeamspaceMemberEntity, {
-        teamspace: document.teamspace.id,
-        user: userId,
-      })
+    const teamspaceMemberRole = document.teamspace
+      ? await this.teamspaceRepository.findMemberRole(document.teamspace.id, userId)
       : null;
 
     const directGrant = await entityManager.findOne(DocumentAccessGrantEntity, {
@@ -74,12 +75,12 @@ export class MikroOrmDocumentCollaborationRepository extends DocumentCollaborati
       documentOwnerUserId: document.ownerUser.id,
       documentTeamspaceId: document.teamspace?.id,
       teamspaceAccessMode: document.teamspace?.accessMode,
-      teamspaceMemberRole: teamspaceMembership?.role,
+      teamspaceMemberRole: teamspaceMemberRole ?? undefined,
       directGrantPermission: directGrant?.permission,
       ancestorGrantPermission,
       workspaceMemberPermission: accessSetting?.workspaceMemberPermission,
       workspaceId: document.workspace.id,
-      workspaceRole: membership.role,
+      workspaceRole: workspaceAccess.membership.role,
     };
   }
 
