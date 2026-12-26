@@ -3,11 +3,11 @@ import { Type } from 'class-transformer';
 import {
   IsEnum,
   IsInt,
-  IsOptional,
   IsString,
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 import { TeamspaceAccessMode } from '../../../domain/enums/teamspace-access-mode.enum';
 
@@ -26,7 +26,7 @@ export class UpdateTeamspaceDto {
     minLength: 2,
     maxLength: 80,
   })
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsString()
   @MinLength(2)
   @MaxLength(80)
@@ -36,13 +36,13 @@ export class UpdateTeamspaceDto {
     example: 'Shared product documents and specs.',
     maxLength: 280,
   })
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsString()
   @MaxLength(280)
   description?: string;
 
   @ApiPropertyOptional({ enum: TeamspaceAccessMode })
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsEnum(TeamspaceAccessMode)
   access_mode?: TeamspaceAccessMode;
 }

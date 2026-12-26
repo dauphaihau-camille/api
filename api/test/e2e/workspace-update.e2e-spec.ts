@@ -259,6 +259,46 @@ describe('Workspace update edge cases (e2e)', () => {
     });
   });
 
+  it('rejects explicit null optional fields and allows omitted fields', async () => {
+    const suffix = Date.now();
+    const owner = await registerUser('workspace-null-owner');
+    const workspace = await createWorkspace(owner.cookie, {
+      name: 'Null Validation',
+      slug: `null-validation-${suffix}`,
+    });
+
+    for (const field of ['name', 'slug', 'description'] as const) {
+      const response = await request(app.getHttpServer())
+        .patch(`/v1/workspaces/${workspace.slug}`)
+        .set('Cookie', owner.cookie)
+        .send({ version: workspace.version, [field]: null })
+        .expect(400);
+
+      expect(response.body).toMatchObject({
+        status_code: 400,
+        code: 'VALIDATION_FAILED',
+        message: 'Validation failed',
+      });
+      expect(response.body.details.fields).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ field }),
+        ]),
+      );
+    }
+
+    const omittedResponse = await request(app.getHttpServer())
+      .patch(`/v1/workspaces/${workspace.slug}`)
+      .set('Cookie', owner.cookie)
+      .send({ version: workspace.version })
+      .expect(200);
+
+    expect(omittedResponse.body).toMatchObject({
+      id: workspace.id,
+      name: workspace.name,
+      slug: workspace.slug,
+    });
+  });
+
   async function registerUser(label: string): Promise<RegisteredUser> {
     const email = `${label}-${Date.now()}@example.com`;
     const response = await request(app.getHttpServer())
