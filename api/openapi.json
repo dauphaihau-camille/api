@@ -1760,7 +1760,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StartEmailAuthResponseDto"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/StartEmailAuthPasswordResponseDto"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StartEmailAuthEmailCodeResponseDto"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "method",
+                    "mapping": {
+                      "password": "#/components/schemas/StartEmailAuthPasswordResponseDto",
+                      "email_code": "#/components/schemas/StartEmailAuthEmailCodeResponseDto"
+                    }
+                  }
                 }
               }
             }
@@ -1836,7 +1850,7 @@
             }
           }
         },
-        "summary": "Send login code",
+        "summary": "Start email authentication",
         "tags": [
           "Auth"
         ]
@@ -13173,6 +13187,44 @@
           "message"
         ]
       },
+      "StartEmailAuthPasswordResponseDto": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "password"
+            ],
+            "example": "password"
+          }
+        },
+        "required": [
+          "method"
+        ]
+      },
+      "StartEmailAuthEmailCodeResponseDto": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "email_code"
+            ],
+            "example": "email_code"
+          },
+          "challenge_id": {
+            "type": "string"
+          },
+          "expires_in_seconds": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "method",
+          "challenge_id",
+          "expires_in_seconds"
+        ]
+      },
       "RegisterDto": {
         "type": "object",
         "properties": {
@@ -13300,21 +13352,6 @@
         },
         "required": [
           "email"
-        ]
-      },
-      "StartEmailAuthResponseDto": {
-        "type": "object",
-        "properties": {
-          "challenge_id": {
-            "type": "string"
-          },
-          "expires_in_seconds": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "challenge_id",
-          "expires_in_seconds"
         ]
       },
       "VerifyEmailAuthDto": {

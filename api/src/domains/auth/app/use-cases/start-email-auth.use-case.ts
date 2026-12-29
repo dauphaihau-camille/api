@@ -4,20 +4,21 @@ import { parseDurationToMilliseconds } from '~/shared/libs/duration';
 import { NotificationService } from '~/integrations/notification/notification.service';
 import type { EmailAuthIntent } from '../auth.types';
 import { Email } from '../../domain/value-objects/email';
+import { AuthUserRepository } from '../ports/auth-user.repository';
 import { EmailLoginChallengeRepository } from '../ports/email-login-challenge.repository';
 import { TokenHasher } from '../ports/token-hasher';
 
 const EMAIL_LOGIN_CODE_TTL_MS = parseDurationToMilliseconds('10m', 600_000);
 const EMAIL_LOGIN_CODE_LENGTH = 6;
 
-export interface StartEmailAuthResult {
-  challengeId: string;
-  expiresInSeconds: number;
-}
+export type StartEmailAuthResult =
+  | { method: 'password' }
+  | { method: 'email_code'; challengeId: string; expiresInSeconds: number };
 
 @Injectable()
 export class StartEmailAuthUseCase {
   constructor(
+    private readonly authUserRepository: AuthUserRepository,
     private readonly emailLoginChallengeRepository: EmailLoginChallengeRepository,
     private readonly tokenHasher: TokenHasher,
     private readonly notificationService: NotificationService,
@@ -28,8 +29,16 @@ export class StartEmailAuthUseCase {
     intent?: EmailAuthIntent;
   }): Promise<StartEmailAuthResult> {
     const intent = input.intent ?? 'login';
-    const emailRaw = input.email;
-    const email = Email.create(emailRaw);
+    const email = Email.create(input.email);
+
+    if (intent === 'login') {
+      const account = await this.authUserRepository.findLoginByEmail(email);
+
+      if (account?.passwordHash) {
+        return { method: 'password' };
+      }
+    }
+
     const code = generateEmailLoginCode();
     const expiresAt = new Date(Date.now() + EMAIL_LOGIN_CODE_TTL_MS);
 
@@ -56,6 +65,7 @@ export class StartEmailAuthUseCase {
     });
 
     return {
+      method: 'email_code',
       challengeId: challenge.id,
       expiresInSeconds: Math.floor(EMAIL_LOGIN_CODE_TTL_MS / 1000),
     };
