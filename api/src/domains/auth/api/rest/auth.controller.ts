@@ -16,12 +16,14 @@ import {
   ApiCookieAuth,
   ApiCreatedResponse,
   ApiBody,
+  ApiExtraModels,
   ApiFoundResponse,
   ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
   ApiQuery,
   ApiTags,
+  getSchemaPath,
 } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { Throttle } from '@nestjs/throttler';
@@ -59,7 +61,10 @@ import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { RegisterDto } from './dto/register.dto';
 import {
   StartEmailAuthDto,
-  StartEmailAuthResponseDto,
+  StartEmailAuthEmailCodeResponseDto,
+  StartEmailAuthPasswordResponseDto,
+  type StartEmailAuthResponseDto,
+  toStartEmailAuthResponse,
 } from './dto/start-email-auth.dto';
 import { TokenQueryDto } from './dto/token-query.dto';
 import { VerifyEmailAuthDto } from './dto/verify-email-auth.dto';
@@ -133,6 +138,7 @@ export const authRouteRateLimits = {
 @ApiErrorResponses({
   429: [tooManyRequestsErrorExample],
 })
+@ApiExtraModels(StartEmailAuthPasswordResponseDto, StartEmailAuthEmailCodeResponseDto)
 @ApiTags('Auth')
 export class AuthController {
   constructor(
@@ -299,10 +305,22 @@ export class AuthController {
   @Header('Cache-Control', 'no-store')
   @HttpCode(200)
   @ApiOperation({
-    summary: 'Send login code',
+    summary: 'Start email authentication',
   })
   @ApiOkResponse({
-    type: StartEmailAuthResponseDto,
+    schema: {
+      oneOf: [
+        { $ref: getSchemaPath(StartEmailAuthPasswordResponseDto) },
+        { $ref: getSchemaPath(StartEmailAuthEmailCodeResponseDto) },
+      ],
+      discriminator: {
+        propertyName: 'method',
+        mapping: {
+          password: getSchemaPath(StartEmailAuthPasswordResponseDto),
+          email_code: getSchemaPath(StartEmailAuthEmailCodeResponseDto),
+        },
+      },
+    },
   })
   async startEmailAuth(
     @Body() body: StartEmailAuthDto,
@@ -312,7 +330,7 @@ export class AuthController {
       intent: body.intent,
     });
 
-    return StartEmailAuthResponseDto.fromResult(result);
+    return toStartEmailAuthResponse(result);
   }
 
   @Post('email/verify')

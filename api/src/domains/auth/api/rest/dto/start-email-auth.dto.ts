@@ -29,20 +29,46 @@ export class StartEmailAuthDto {
   display_name?: string;
 }
 
-export class StartEmailAuthResponseDto {
+export class StartEmailAuthPasswordResponseDto {
+  @ApiProperty({
+    enum: ['password'],
+    example: 'password',
+  })
+  method!: 'password';
+}
+
+export class StartEmailAuthEmailCodeResponseDto {
+  @ApiProperty({
+    enum: ['email_code'],
+    example: 'email_code',
+  })
+  method!: 'email_code';
+
   @ApiProperty()
   challenge_id!: string;
 
   @ApiProperty()
   expires_in_seconds!: number;
+}
 
-  static fromResult(result: {
-    challengeId: string;
-    expiresInSeconds: number;
-  }): StartEmailAuthResponseDto {
+export type StartEmailAuthResponseDto =
+  | StartEmailAuthPasswordResponseDto
+  | StartEmailAuthEmailCodeResponseDto;
+
+export function toStartEmailAuthResponse(
+  result:
+    | { method: 'password' }
+    | { method: 'email_code'; challengeId: string; expiresInSeconds: number },
+): StartEmailAuthResponseDto {
+  if (result.method === 'password') {
     return {
-      challenge_id: result.challengeId,
-      expires_in_seconds: result.expiresInSeconds,
+      method: 'password',
     };
   }
+
+  return {
+    method: 'email_code',
+    challenge_id: result.challengeId,
+    expires_in_seconds: result.expiresInSeconds,
+  };
 }
