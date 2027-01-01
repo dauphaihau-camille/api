@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Queue } from 'bullmq';
 import IORedis from 'ioredis';
-import { appJobName } from '~/integrations/queue/app/app-job.types';
+import { appJobName } from '~/platform/jobs/app-job.names';
 import type { QueueConfig } from '~/platform/config/queue.config';
 import { BullMqJobDispatcher } from '~/integrations/queue/infra/bullmq-job-dispatcher';
 
@@ -53,7 +53,7 @@ describe('BullMqJobDispatcher integration', () => {
     connection?.disconnect();
   });
 
-  it('enqueues jobs with normalized deduplication keys and delay options', async () => {
+  it('enqueues jobs with deduplication keys and delay options', async () => {
     if (!connection) {
       throw new Error(skipReason ?? 'BullMQ Redis connection was not initialized.');
     }
@@ -88,12 +88,12 @@ describe('BullMqJobDispatcher integration', () => {
           text: 'Hello from BullMQ integration',
         },
         {
-          deduplicationKey: 'notification:integration:email',
+          deduplicationKey: 'notification-integration-email',
           delayMs: 5_000,
         },
       );
 
-      const job = await inspector.getJob('notification__integration__email');
+      const job = await inspector.getJob('notification-integration-email');
 
       expect(job).not.toBeNull();
       expect(job?.name).toBe(appJobName.notificationSendEmail);

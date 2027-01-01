@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { MailSender } from '~/integrations/mail/app/ports/mail-sender';
-import { appJobName, type AppJobHandler, type AppJobPayloadMap } from '~/integrations/queue/app/app-job.types';
+import { appJobName } from '~/platform/jobs/app-job.names';
+import type { AppJobHandler, AppJobPayloadMap } from '~/platform/jobs/app-job.types';
 
 type SendNotificationEmailPayload =
   AppJobPayloadMap['notification.send-email'];

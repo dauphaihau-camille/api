@@ -5,8 +5,8 @@ import { CacheModule } from '../../integrations/cache/cache.module';
 import { ObservabilityModule } from '../observability/observability.module';
 import { ObservabilityService } from '../observability/observability.service';
 import { buildCacheConfig } from '../config/cache.config';
-import { IDEMPOTENCY_REDIS } from '../interceptors/idempotency.constants';
-import { IdempotencyKeyInterceptor } from '../interceptors/idempotency-key.interceptor';
+import { IDEMPOTENCY_REDIS } from './idempotency.constants';
+import { IdempotencyKeyInterceptor } from './idempotency-key.interceptor';
 
 @Module({
   imports: [ConfigModule, CacheModule, ObservabilityModule],

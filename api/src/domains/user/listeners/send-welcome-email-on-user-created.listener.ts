@@ -1,7 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { JobDispatcher } from '~/integrations/queue/app/ports/job-dispatcher';
-import { appJobName } from '~/integrations/queue/app/app-job.types';
+import { appJobDeduplicationKey } from '~/platform/jobs/app-job-deduplication';
+import { appJobName } from '~/platform/jobs/app-job.names';
 import { UserCreatedEvent } from '../events/user-created.event';
 
 @Injectable()
@@ -23,7 +24,7 @@ export class SendWelcomeEmailOnUserCreatedListener {
           displayName: event.displayName,
         },
         {
-          deduplicationKey: `${appJobName.sendWelcomeEmail}:${event.userId}`,
+          deduplicationKey: appJobDeduplicationKey.sendWelcomeEmail(event.userId),
         },
       );
 

@@ -1,16 +1,16 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PermanentlyDeleteArchivedDocumentJob } from '~/domains/document/jobs/permanently-delete-archived-document.job';
 import { SendWelcomeEmailJob } from '~/domains/user/jobs/send-welcome-email.job';
+import { SendNotificationEmailJob } from '~/integrations/notification/jobs/send-notification-email.job';
 import type {
   AppJobHandler,
   AppJobName,
   AppJobPayloadMap,
-} from '~/integrations/queue/app/app-job.types';
-import { SendNotificationEmailJob } from '~/integrations/notification/jobs/send-notification-email.job';
-import { APP_JOB_RUNNER, type AppJobRunner as AppJobRunnerPort } from '~/integrations/queue/app/app-job-runner';
+} from './app-job.types';
+import { JobRunner } from './job-runner';
 
 @Injectable()
-export class AppJobRunner implements AppJobRunnerPort {
+export class AppJobRunner extends JobRunner {
   private readonly logger = new Logger(AppJobRunner.name);
   private readonly handlersByName: Map<AppJobName, AppJobHandler>;
 
@@ -19,6 +19,7 @@ export class AppJobRunner implements AppJobRunnerPort {
     private readonly sendNotificationEmailJob: SendNotificationEmailJob,
     private readonly permanentlyDeleteArchivedDocumentJob: PermanentlyDeleteArchivedDocumentJob,
   ) {
+    super();
     this.handlersByName = new Map<AppJobName, AppJobHandler>([
       this.sendWelcomeEmailJob,
       this.sendNotificationEmailJob,
@@ -40,8 +41,3 @@ export class AppJobRunner implements AppJobRunnerPort {
     await handler.run(payload as never);
   }
 }
-
-export const appJobRunnerProvider = {
-  provide: APP_JOB_RUNNER,
-  useExisting: AppJobRunner,
-};

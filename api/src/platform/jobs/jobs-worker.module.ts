@@ -1,13 +1,13 @@
+import { MikroOrmModule } from '@mikro-orm/nestjs';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { MikroOrmModule } from '@mikro-orm/nestjs';
 import { LoggerModule } from 'nestjs-pino';
+import { BullMqWorkerService } from '~/integrations/queue/infra/bullmq-worker.service';
+import { QueueModule } from '~/integrations/queue/queue.module';
 import { validateAppEnv } from '~/platform/config/app-env.config';
 import { buildDatabaseConfig } from '~/platform/config/database.config';
 import { buildPinoLoggerParams } from '~/platform/logging/pino-logger.config';
-import { AppJobRunnerModule } from '~/bootstrap/app-job-runner.module';
-import { QueueModule } from './queue.module';
-import { BullMqWorkerService } from './infra/bullmq-worker.service';
+import { JobsModule } from './jobs.module';
 
 @Module({
   imports: [
@@ -21,9 +21,9 @@ import { BullMqWorkerService } from './infra/bullmq-worker.service';
       registerRequestContext: false,
     }),
     LoggerModule.forRoot(buildPinoLoggerParams('worker')),
-    AppJobRunnerModule,
+    JobsModule,
     QueueModule,
   ],
   providers: [BullMqWorkerService],
 })
-export class QueueWorkerModule {}
+export class JobsWorkerModule {}

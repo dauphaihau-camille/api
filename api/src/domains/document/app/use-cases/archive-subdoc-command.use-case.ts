@@ -3,7 +3,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { AuthenticatedUser } from '~/domains/auth/app/auth.types';
 import { AuditService } from '~/integrations/audit/audit.service';
 import { JobDispatcher } from '~/integrations/queue/app/ports/job-dispatcher';
-import { appJobName } from '~/integrations/queue/app/app-job.types';
+import { appJobDeduplicationKey } from '~/platform/jobs/app-job-deduplication';
+import { appJobName } from '~/platform/jobs/app-job.names';
 import { PublishRepository } from '../../../publish/app/ports/publish.repository';
 import { WorkspaceRepository } from '../../../workspace/app/ports/workspace.repository';
 import { DocumentCommandRepository } from '../ports/document-command.repository';
@@ -210,7 +211,10 @@ export class ArchiveSubdocCommandUseCase {
             archivedAt: archivedSubdocument.archivedAt.toISOString(),
           },
           {
-            deduplicationKey: `${appJobName.permanentlyDeleteArchivedDocument}:${archivedSubdocument.id}:${archivedSubdocument.archivedAt.toISOString()}`,
+            deduplicationKey: appJobDeduplicationKey.permanentlyDeleteArchivedDocument(
+              archivedSubdocument.id,
+              archivedSubdocument.archivedAt.toISOString(),
+            ),
             delayMs: ArchiveSubdocCommandUseCase.TRASH_RETENTION_MS,
           },
         );

@@ -37,7 +37,7 @@ import { RateLimitModule } from '../integrations/rate-limit/rate-limit.module';
 import { StorageModule } from '../integrations/storage/storage.module';
 import { SseModule } from '../platform/sse/sse.module';
 import { WsModule } from '../platform/ws/ws.module';
-import { AppJobRunnerModule } from './app-job-runner.module';
+import { JobsModule } from '../platform/jobs/jobs.module';
 
 @Module({
   imports: [
@@ -58,7 +58,7 @@ import { AppJobRunnerModule } from './app-job-runner.module';
     MailModule,
     NotificationModule,
     PaymentModule,
-    AppJobRunnerModule,
+    JobsModule,
     QueueModule,
     RateLimitModule,
     StorageModule,

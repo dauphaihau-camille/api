@@ -10,9 +10,25 @@ import type { Request, Response } from 'express';
 import { PinoLogger } from 'nestjs-pino';
 import { Observable } from 'rxjs';
 import { tap } from 'rxjs/operators';
-import { RequestContextService } from '~/platform/request-context/request-context.service';
+import { RequestContextService, type RequestContextSnapshot } from '~/platform/request-context/request-context.service';
 import { ObservabilityService } from '~/platform/observability/observability.service';
 import { getActiveTraceContext } from '~/platform/observability/tracing';
+import type { StructuredLogRecord } from './structured-log.types';
+import { buildStructuredLog } from './structured-log';
+
+function isSseRequest(request: Request): boolean {
+  const acceptHeader = request.headers.accept;
+
+  if (typeof acceptHeader === 'string' && acceptHeader.includes('text/event-stream')) {
+    return true;
+  }
+
+  if (Array.isArray(acceptHeader) && acceptHeader.some(value => value.includes('text/event-stream'))) {
+    return true;
+  }
+
+  return request.path.endsWith('/events');
+}
 
 @Injectable()
 export class RequestLoggingInterceptor implements NestInterceptor {
@@ -32,6 +48,16 @@ export class RequestLoggingInterceptor implements NestInterceptor {
       return next.handle();
     }
 
+    if (isSseRequest(request)) {
+      return next.handle();
+    }
+
+    const requestContext = this.requestContextService.get();
+
+    if (requestContext.requestId) {
+      response.setHeader('X-Request-Id', requestContext.requestId);
+    }
+
     return next.handle().pipe(
       tap({
         next: () => {
@@ -49,6 +75,7 @@ export class RequestLoggingInterceptor implements NestInterceptor {
               request,
               response.statusCode,
               durationMs,
+              requestContext,
             ),
             this.buildHttpSummary(
               request.method,
@@ -75,6 +102,7 @@ export class RequestLoggingInterceptor implements NestInterceptor {
               request,
               statusCode,
               durationMs,
+              requestContext,
             ),
             this.buildHttpSummary(
               request.method,
@@ -126,15 +154,11 @@ export class RequestLoggingInterceptor implements NestInterceptor {
     request: Request,
     statusCode: number,
     durationMs: number,
-  ) {
-    const requestContext = this.requestContextService.get();
+    requestContext: RequestContextSnapshot,
+  ): StructuredLogRecord {
     const traceContext = getActiveTraceContext();
 
-    if (requestContext.requestId && !request.res?.headersSent) {
-      request.res?.setHeader('X-Request-Id', requestContext.requestId);
-    }
-
-    return {
+    return buildStructuredLog({
       actorEmail: requestContext.actorEmail,
       actorId: requestContext.actorId,
       context: RequestLoggingInterceptor.name,
@@ -152,6 +176,6 @@ export class RequestLoggingInterceptor implements NestInterceptor {
       spanId: traceContext?.spanId,
       traceId: traceContext?.traceId,
       userAgent: requestContext.userAgent,
-    };
+    });
   }
 }
