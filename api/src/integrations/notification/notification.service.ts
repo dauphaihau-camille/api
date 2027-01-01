@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { appJobName } from '~/integrations/queue/app/app-job.types';
+import { appJobName } from '~/platform/jobs/app-job.names';
 import { JobDispatcher } from '../queue/app/ports/job-dispatcher';
 import type { NotificationInput } from './app/notification.types';
 import type { NotificationChannel } from './app/ports/notification-channel';

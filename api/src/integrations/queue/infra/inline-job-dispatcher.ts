@@ -1,16 +1,17 @@
 import { Logger } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import type {
   AppJobName,
   AppJobPayloadMap,
   DispatchJobOptions,
-} from '../app/app-job.types';
-import type { AppJobRunner } from '../app/app-job-runner';
+} from '~/platform/jobs/app-job.types';
+import { JobRunner } from '~/platform/jobs/job-runner';
 import type { JobDispatcher } from '../app/ports/job-dispatcher';
 
 export class InlineJobDispatcher implements JobDispatcher {
   private readonly logger = new Logger(InlineJobDispatcher.name);
 
-  constructor(private readonly appJobRunner: AppJobRunner) {}
+  constructor(private readonly moduleRef: ModuleRef) {}
 
   async dispatch<TName extends AppJobName>(
     name: TName,
@@ -28,6 +29,8 @@ export class InlineJobDispatcher implements JobDispatcher {
       `Running inline job ${name}${options?.deduplicationKey ? ` (${options.deduplicationKey})` : ''}`,
     );
 
-    await this.appJobRunner.run(name, payload);
+    const runner = this.moduleRef.get(JobRunner, { strict: false });
+
+    await runner.run(name, payload);
   }
 }

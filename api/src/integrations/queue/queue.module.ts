@@ -1,10 +1,7 @@
 import { Module } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { Queue } from 'bullmq';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import {
-  APP_JOB_RUNNER,
-  type AppJobRunner,
-} from './app/app-job-runner';
 import {
   QueueConfig,
   QUEUE_CONFIG,
@@ -82,11 +79,11 @@ import { BULLMQ_CONNECTION, BULLMQ_QUEUE } from './infra/queue.constants';
     BullMqConnectionManager,
     {
       provide: JobDispatcher,
-      inject: [QUEUE_CONFIG, BULLMQ_CONNECTION, APP_JOB_RUNNER],
+      inject: [QUEUE_CONFIG, BULLMQ_CONNECTION, ModuleRef],
       useFactory: (
         queueConfig: QueueConfig,
         connection: Redis | null,
-        appJobRunner: AppJobRunner,
+        moduleRef: ModuleRef,
       ) => {
         if (queueConfig.driver === 'redis') {
           if (!connection) {
@@ -98,7 +95,7 @@ import { BULLMQ_CONNECTION, BULLMQ_QUEUE } from './infra/queue.constants';
           return new BullMqJobDispatcher(queueConfig, connection);
         }
 
-        return new InlineJobDispatcher(appJobRunner);
+        return new InlineJobDispatcher(moduleRef);
       },
     },
   ],

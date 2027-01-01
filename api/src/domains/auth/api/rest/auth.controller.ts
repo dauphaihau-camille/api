@@ -27,7 +27,7 @@ import {
 } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { Throttle } from '@nestjs/throttler';
-import { Idempotent } from '../../../../platform/decorators/idempotent.decorator';
+import { Idempotent } from '~/platform/idempotency/idempotent.decorator';
 import { resolveOrThrow } from '~/platform/application/result';
 import { parseDurationToMilliseconds } from '../../../../shared/libs/duration';
 import type {
@@ -69,7 +69,7 @@ import {
 import { TokenQueryDto } from './dto/token-query.dto';
 import { VerifyEmailAuthDto } from './dto/verify-email-auth.dto';
 import { VerifyTokenDto } from './dto/verify-token.dto';
-import { IdempotencyKeyInterceptor } from '../../../../platform/interceptors/idempotency-key.interceptor';
+import { IdempotencyKeyInterceptor } from '~/platform/idempotency/idempotency-key.interceptor';
 import {
   emailAlreadyRegisteredErrorExample,
   emailAuthAccountNotFoundErrorExample,

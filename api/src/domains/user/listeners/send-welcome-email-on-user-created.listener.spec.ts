@@ -1,5 +1,5 @@
 import type { JobDispatcher } from '~/integrations/queue/app/ports/job-dispatcher';
-import { appJobName } from '~/integrations/queue/app/app-job.types';
+import { appJobName } from '~/platform/jobs/app-job.names';
 import { UserCreatedEvent } from '../events/user-created.event';
 import { SendWelcomeEmailOnUserCreatedListener } from './send-welcome-email-on-user-created.listener';
 
@@ -24,7 +24,7 @@ describe('SendWelcomeEmailOnUserCreatedListener', () => {
         displayName: 'Example User',
       },
       {
-        deduplicationKey: `${appJobName.sendWelcomeEmail}:user-1`,
+        deduplicationKey: 'user-send-welcome-email--user-1',
       },
     );
   });

@@ -1,16 +1,10 @@
-export const appJobName = {
-  sendWelcomeEmail: 'user.send-welcome-email',
-  notificationSendEmail: 'notification.send-email',
-  permanentlyDeleteArchivedDocument: 'document.permanently-delete-archived',
-} as const;
-
 export interface AppJobPayloadMap {
-  [appJobName.sendWelcomeEmail]: {
+  'user.send-welcome-email': {
     userId: string;
     email: string;
     displayName?: string;
   };
-  [appJobName.notificationSendEmail]: {
+  'notification.send-email': {
     to: Array<{
       email: string;
       name?: string;
@@ -41,7 +35,7 @@ export interface AppJobPayloadMap {
     }>;
     tags?: string[];
   };
-  [appJobName.permanentlyDeleteArchivedDocument]: {
+  'document.permanently-delete-archived': {
     documentId: string;
     archivedAt: string;
   };

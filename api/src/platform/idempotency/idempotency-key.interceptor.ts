@@ -9,8 +9,10 @@ import {
   NestInterceptor,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { instanceToPlain } from 'class-transformer';
 import type { Cache } from 'cache-manager';
 import type { Request, Response } from 'express';
+import { createHash } from 'node:crypto';
 import type { RedisClientType } from 'redis';
 import { from, lastValueFrom, Observable } from 'rxjs';
 import {
@@ -64,7 +66,14 @@ export class IdempotencyKeyInterceptor implements NestInterceptor {
       return next.handle();
     }
 
-    const idempotencyKey = request.header(IDEMPOTENCY_KEY_HEADER)?.trim();
+    const headerKey = request.header(IDEMPOTENCY_KEY_HEADER)?.trim();
+    const bodyKey = typeof request.body === 'object'
+      && request.body !== null
+      && 'idempotency_key' in request.body
+      && typeof (request.body as { idempotency_key?: unknown }).idempotency_key === 'string'
+      ? (request.body as { idempotency_key: string }).idempotency_key.trim()
+      : undefined;
+    const idempotencyKey = headerKey || bodyKey;
 
     if (!idempotencyKey) {
       return next.handle();
@@ -82,9 +91,12 @@ export class IdempotencyKeyInterceptor implements NestInterceptor {
     idempotencyKey: string,
     options: IdempotencyOptions,
   ): Promise<unknown> {
-    const cacheKey = this.buildResponseCacheKey(options.scope, idempotencyKey);
-    const lockKey = this.buildLockKey(options.scope, idempotencyKey);
-    const fingerprint = this.buildFingerprint(request.body);
+    const scopeKey = this.buildScopedKey(request, options.scope, idempotencyKey);
+    const cacheKey = this.buildResponseCacheKey(scopeKey);
+    const lockKey = this.buildLockKey(scopeKey);
+    const fingerprint = this.buildFingerprint(
+      this.stripBodyIdempotencyKey(request.body),
+    );
     const cachedResponse = await this.getCachedResponse(cacheKey);
 
     if (cachedResponse) {
@@ -107,9 +119,15 @@ export class IdempotencyKeyInterceptor implements NestInterceptor {
 
     try {
       const responseBody = await lastValueFrom(next.handle());
+      // Controllers hand back `@Expose`-renamed DTO instances, and class
+      // serialization runs *outside* this interceptor. Caching the raw instance
+      // would make the cache backend JSON-encode its TypeScript property names,
+      // so a replayed response would emit `displayName` where the live response
+      // emitted `display_name`. Serializing with the same metadata before
+      // caching keeps replays identical to the response they replace.
       const cachedRecord: CachedIdempotencyResponse = {
         fingerprint,
-        responseBody,
+        responseBody: instanceToPlain(responseBody),
         statusCode: response.statusCode,
       };
 
@@ -230,12 +248,42 @@ export class IdempotencyKeyInterceptor implements NestInterceptor {
     }
   }
 
-  private buildResponseCacheKey(scope: string, idempotencyKey: string): string {
-    return `${scope}:idempotency:response:${idempotencyKey}`;
+  private buildResponseCacheKey(scopeKey: string): string {
+    return `${scopeKey}:idempotency:response`;
   }
 
-  private buildLockKey(scope: string, idempotencyKey: string): string {
-    return `${scope}:idempotency:lock:${idempotencyKey}`;
+  private buildLockKey(scopeKey: string): string {
+    return `${scopeKey}:idempotency:lock`;
+  }
+
+  private buildScopedKey(
+    request: Request,
+    scope: string,
+    idempotencyKey: string,
+  ): string {
+    const requestWithUser = request as Request & {
+      user?: { userId?: string; sub?: string };
+    };
+    const actorId =
+      requestWithUser.user?.userId ?? requestWithUser.user?.sub ?? 'anonymous';
+    const method = (request.method ?? 'UNKNOWN').toUpperCase();
+    const target = request.originalUrl ?? request.url ?? 'unknown-target';
+    const raw = `${scope}:${actorId}:${method}:${target}:${idempotencyKey}`;
+
+    return createHash('sha256').update(raw).digest('hex');
+  }
+
+  private stripBodyIdempotencyKey(body: unknown): unknown {
+    if (!body || typeof body !== 'object' || !('idempotency_key' in body)) {
+      return body;
+    }
+
+    const { idempotency_key: _idempotencyKey, ...rest } = body as Record<
+      string,
+      unknown
+    >;
+
+    return rest;
   }
 
   private buildFingerprint(payload: unknown): string {
@@ -261,7 +309,13 @@ export class IdempotencyKeyInterceptor implements NestInterceptor {
         .join(',')}}`;
     }
 
-    return JSON.stringify(value);
+    const serialized = JSON.stringify(value);
+
+    // `JSON.stringify` returns undefined for values it cannot represent
+    // (undefined, functions, symbols). Fingerprints must always be strings:
+    // an undefined fingerprint would be handed to the cache as an undefined
+    // value, which a Redis client rejects.
+    return serialized === undefined ? 'null' : serialized;
   }
 
   private toErrorMessage(error: unknown): string {

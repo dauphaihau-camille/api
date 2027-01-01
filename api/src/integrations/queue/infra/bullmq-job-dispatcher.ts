@@ -7,7 +7,7 @@ import type {
   AppJobName,
   AppJobPayloadMap,
   DispatchJobOptions,
-} from '../app/app-job.types';
+} from '~/platform/jobs/app-job.types';
 import type { JobDispatcher } from '../app/ports/job-dispatcher';
 
 export class BullMqJobDispatcher
@@ -43,10 +43,9 @@ implements JobDispatcher, OnApplicationShutdown {
     payload: AppJobPayloadMap[TName],
     options?: DispatchJobOptions,
   ): Promise<void> {
-    const normalizedJobId = options?.deduplicationKey?.replaceAll(':', '__');
     const job = await this.queue.add(name, payload, {
       delay: options?.delayMs,
-      jobId: normalizedJobId,
+      jobId: options?.deduplicationKey ?? undefined,
     });
 
     this.logger.log(

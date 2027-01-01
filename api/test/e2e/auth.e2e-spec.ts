@@ -20,7 +20,7 @@ import {
   API_GLOBAL_PREFIX,
   API_GLOBAL_PREFIX_OPTIONS,
 } from '../../src/platform/http/api-global-prefix';
-import { RequestLoggingInterceptor } from '../../src/platform/interceptors/request-logging.interceptor';
+import { RequestLoggingInterceptor } from '../../src/platform/logging/request-logging.interceptor';
 import { parseCorsAllowedOrigins } from '../../src/platform/config/cors.config';
 import { ObservabilityService } from '../../src/platform/observability/observability.service';
 import { BULLMQ_QUEUE } from '../../src/integrations/queue/infra/queue.constants';

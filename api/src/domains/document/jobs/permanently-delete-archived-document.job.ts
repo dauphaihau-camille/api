@@ -1,6 +1,7 @@
 import { EntityManager } from '@mikro-orm/postgresql';
 import { Injectable, Logger } from '@nestjs/common';
-import { appJobName, type AppJobHandler, type AppJobPayloadMap } from '~/integrations/queue/app/app-job.types';
+import { appJobName } from '~/platform/jobs/app-job.names';
+import type { AppJobHandler, AppJobPayloadMap } from '~/platform/jobs/app-job.types';
 import { DocumentEntity } from '../infra/persistence/entities/document.entity';
 
 type PermanentlyDeleteArchivedDocumentPayload =
